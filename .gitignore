@@ -1,0 +1,10 @@
+data/private/
+node_modules/
+
+.env
+.env.*
+!.env.example
+
+.venv/
+.DS_Store
+__pycache__/

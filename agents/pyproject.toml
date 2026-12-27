@@ -1,0 +1,29 @@
+[project]
+name = "job-agents"
+version = "0.1.0"
+description = "A position searching agent based on the user CV"
+readme = "README.md"
+authors = [
+    { name = "Francisco Castagnaro" }
+]
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+job-agents = "job_agents:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [ "E", "F", "I", "B", "UP" ]
