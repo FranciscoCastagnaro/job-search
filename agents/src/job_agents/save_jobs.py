@@ -1,7 +1,8 @@
 """Save the text of job postings so they can be rated by hand.
 
 Reads one URL per line from data/private/job_urls.txt and writes one file per
-posting to data/private/jobs/. Supports Ashby and Greenhouse links.
+posting to data/private/jobs/. Supports Ashby and Greenhouse links. The jobs
+marked with [x] in data/private/open_jobs.txt (see list_jobs) are added first.
 
 Run from agents/:  uv run python -m job_agents.save_jobs
 """
@@ -23,6 +24,8 @@ import certifi
 
 PRIVATE_DIR = Path(__file__).resolve().parents[3] / "data" / "private"
 BLOCK_TAGS = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+GREENHOUSE_HOSTS = {"boards.greenhouse.io", "job-boards.greenhouse.io"}
 
 FetchJson = Callable[[str], dict]
 
@@ -74,17 +77,20 @@ def html_to_text(content: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def ashby_locations(job: dict) -> str:
+    # Ashby keeps one main location and puts the others in a separate list.
+    others = [place["location"] for place in job.get("secondaryLocations") or []]
+    return "; ".join(place for place in [job.get("location"), *others] if place)
+
+
 def get_ashby_job(board: str, job_id: str, fetch: FetchJson) -> Job:
     data = fetch(f"https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true")
     for job in data["jobs"]:
         if job["jobUrl"].rstrip("/").endswith(job_id):
             compensation = job.get("compensation") or {}
-            # Ashby keeps one main location and puts the others in a separate list.
-            others = [place["location"] for place in job.get("secondaryLocations") or []]
-            locations = [job.get("location"), *others]
             return Job(
                 title=job["title"].strip(),
-                location="; ".join(place for place in locations if place),
+                location=ashby_locations(job),
                 salary=compensation.get("compensationTierSummary") or "",
                 url=job["jobUrl"],
                 text=job["descriptionPlain"].strip(),
@@ -113,11 +119,7 @@ def get_job(url: str, fetch: FetchJson = fetch_json) -> Job:
     parts = parsed.path.strip("/").split("/")
     if parsed.hostname == "jobs.ashbyhq.com" and len(parts) >= 2:
         return get_ashby_job(parts[0], parts[1], fetch)
-    if (
-        parsed.hostname in {"boards.greenhouse.io", "job-boards.greenhouse.io"}
-        and len(parts) == 3
-        and parts[1] == "jobs"
-    ):
+    if parsed.hostname in GREENHOUSE_HOSTS and len(parts) == 3 and parts[1] == "jobs":
         return get_greenhouse_job(parts[0], parts[2], fetch)
     raise ValueError(f"unsupported link: {url}")
 
@@ -129,11 +131,41 @@ def to_markdown(job: Job) -> str:
     return "\n".join([*header, "", job.text, ""])
 
 
+def read_urls(path: Path) -> list[str]:
+    return path.read_text(encoding="utf-8").split() if path.exists() else []
+
+
+def read_picked_urls(path: Path) -> list[str]:
+    """Return the links of the lines marked with [x]."""
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [line.split()[-1] for line in lines if line.lower().startswith("[x]")]
+
+
+def job_key(url: str) -> str:
+    """Identify a job by its id, because the same link can be written in several ways."""
+    return urlparse(url).path.rstrip("/").split("/")[-1].lower()
+
+
+def add_picked_urls(private_dir: Path) -> None:
+    urls_file = private_dir / "job_urls.txt"
+    urls = read_urls(urls_file)
+    known = {job_key(url) for url in urls}
+    for url in read_picked_urls(private_dir / "open_jobs.txt"):
+        if job_key(url) not in known:
+            known.add(job_key(url))
+            # Added at the end: the position of a link is the number of its job.
+            urls.append(url)
+    urls_file.write_text("".join(f"{url}\n" for url in urls), encoding="utf-8")
+
+
 def save_jobs(private_dir: Path = PRIVATE_DIR, fetch: FetchJson = fetch_json) -> None:
     """Save every posting. Existing files and ratings are never overwritten."""
     jobs_dir = private_dir / "jobs"
     jobs_dir.mkdir(parents=True, exist_ok=True)
-    urls = (private_dir / "job_urls.txt").read_text(encoding="utf-8").split()
+    add_picked_urls(private_dir)
+    urls = read_urls(private_dir / "job_urls.txt")
 
     for number, url in enumerate(urls, start=1):
         job_id = f"{number:03}"
