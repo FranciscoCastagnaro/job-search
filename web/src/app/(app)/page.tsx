@@ -1,174 +1,158 @@
+import type { Metadata } from "next";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { summarize } from "@/lib/evaluation";
-import { getHome, type Job, type Status } from "@/lib/jobs";
+import { companyOf, getJobs, getNextSteps } from "@/lib/jobs";
+import { blackButton, lineButton, link } from "@/lib/styles";
 
-import { DecideForm, RestoreForm } from "./_components/decide-form";
+import { AddJob } from "./_components/add-job";
+import { AddStep } from "./_components/add-step";
+import { Calendar } from "./_components/calendar";
+import { DaysLeft } from "./_components/days-left";
 import { EventTime } from "./_components/event-time";
-import { FitBadge, JobHeading } from "./_components/job-heading";
-import { StatusForm } from "./_components/status-form";
 
-const IN_PROGRESS: [Status, string][] = [
-  ["offer", "Offer"],
-  ["interview", "Interview"],
-  ["test", "Technical test"],
-  ["to_send", "To apply"],
-  ["sent", "Applied"],
-];
+export const metadata: Metadata = { title: "Today · Job search" };
 
-export default async function HomePage() {
-  const { events, toDecide, applications, discarded } = await getHome();
-  const closed = applications.filter((job) => job.status === "closed");
+export default async function TodayPage() {
+  const [steps, { toReview, applications }] = await Promise.all([getNextSteps(), getJobs()]);
+  const toApply = applications.filter((job) => job.status === "to_send").length;
+  const waiting = applications.filter(
+    (job) =>
+      (job.status === "sent" || job.status === "test") &&
+      !steps.some((step) => step.application_id === job.application_id),
+  ).length;
+  const next = steps.find((step) => !step.is_past);
+  const open = applications
+    .filter((job) => job.status !== "closed")
+    .map((job) => ({
+      id: job.application_id!,
+      name: `${job.title}, ${companyOf(job)}`,
+      status: job.status!,
+    }));
+  const isEmpty = applications.length === 0 && toReview.length === 0;
+  const isDone = steps.length === 0 && toReview.length === 0 && toApply === 0;
 
   return (
-    <div className="space-y-12">
-      <section>
-        <h1 className="text-xl font-semibold">Needs your attention</h1>
-        {events.length === 0 ? (
-          <Empty>No interviews, tests or deadlines coming up.</Empty>
-        ) : (
-          <ul className="mt-3 space-y-3">
-            {events.map((event) => (
-              <li
-                key={event.event_id}
-                className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3"
-              >
-                <p className="font-medium">
-                  <EventTime start={event.happens_at ?? ""} end={event.ends_at} />
-                </p>
-                <p className="mt-1 text-sm">{event.title}</p>
-                <p className="text-sm text-stone-600">
-                  {[event.job_title, event.company].filter(Boolean).join(" · ")}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+    <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[1fr_21rem]">
+      <div>
+        <h1 className="max-w-[18ch] text-5xl leading-none sm:text-7xl">
+          {next ? (
+            <DaysLeft start={next.happens_at!} />
+          ) : isEmpty ? (
+            "Start with your first job."
+          ) : isDone ? (
+            "You are up to date."
+          ) : (
+            "Nothing scheduled. Time to look for work."
+          )}
+        </h1>
+        <p className="mt-4 text-lg">
+          {next ? (
+            <>
+              {next.title}, <EventTime start={next.happens_at!} part="day" />
+            </>
+          ) : isEmpty ? (
+            "Add a job you found or already applied to. The jobs of the search will appear here too."
+          ) : (
+            "Add a step to an application to see it here."
+          )}
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          {open.length > 0 && <AddStep applications={open} className={blackButton} />}
+          <AddJob className={open.length > 0 ? lineButton : blackButton} />
+        </div>
+      </div>
 
-      <section>
-        <h2 className="text-xl font-semibold">Your applications</h2>
-        {applications.length === 0 && <Empty>Jobs you like will appear here.</Empty>}
-        {IN_PROGRESS.map(([status, label]) => {
-          const jobs = applications.filter((job) => job.status === status);
-          return (
-            jobs.length > 0 && (
-              <div key={status} className="mt-5">
-                <h3 className="text-sm font-semibold text-stone-600">
-                  {label} ({jobs.length})
-                </h3>
-                <ApplicationList jobs={jobs} />
-              </div>
-            )
-          );
-        })}
-        {closed.length > 0 && (
-          <Folded label={`Closed (${closed.length})`}>
-            <ApplicationList jobs={closed} />
-          </Folded>
-        )}
-      </section>
+      <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <Calendar
+          steps={steps.map((step) => ({
+            id: step.step_id!,
+            applicationId: step.application_id!,
+            title: step.title!,
+            start: step.happens_at!,
+            hasTime: step.has_time!,
+          }))}
+        />
+      </div>
 
-      <section>
-        <h2 className="text-xl font-semibold">Jobs to decide ({toDecide.length})</h2>
-        {toDecide.length === 0 && <Empty>You are up to date. The next search will add more.</Empty>}
-        <ul className="mt-3 space-y-4">
-          {toDecide.map((job) => (
-            <JobToDecide key={job.job_id} job={job} />
-          ))}
-        </ul>
-        {discarded.length > 0 && (
-          <Folded label={`Discarded (${discarded.length})`}>
-            <ul className="divide-y divide-stone-200">
-              {discarded.map((job) => (
-                <li key={job.job_id} className="flex items-start justify-between gap-4 py-4">
-                  <div className="min-w-0">
-                    <JobHeading job={job} />
-                    {job.decision_reason && (
-                      <p className="mt-1 text-sm">You said: {job.decision_reason}</p>
-                    )}
-                  </div>
-                  <RestoreForm jobId={job.job_id!} title={job.title!} />
-                </li>
-              ))}
-            </ul>
-          </Folded>
+      <ul className="self-start border-t border-black empty:hidden">
+        {steps.map((step) => (
+          <Task
+            key={step.step_id}
+            title={
+              <Link href={`/applications?card=${step.application_id}`} className={link}>
+                {step.title}
+              </Link>
+            }
+            text={[step.job_title, step.company].filter(Boolean).join(" at ")}
+          >
+            {step.is_past ? (
+              <Link href={`/applications?card=${step.application_id}`} className={blackButton}>
+                How did it go?
+              </Link>
+            ) : (
+              <p className="text-lg sm:text-right">
+                <DaysLeft start={step.happens_at!} />
+                <br />
+                <span className="text-base text-quiet">
+                  <EventTime start={step.happens_at!} part="day" />
+                  <br />
+                  <EventTime
+                    start={step.happens_at!}
+                    end={step.ends_at}
+                    hasTime={step.has_time!}
+                    part="hours"
+                  />
+                </span>
+              </p>
+            )}
+          </Task>
+        ))}
+        {toApply > 0 && (
+          <Task
+            title={`${toApply} ${toApply === 1 ? "job" : "jobs"} to apply to`}
+            text="You liked them, but have not applied yet. They can close at any time."
+          >
+            <Link href="/applications" className={blackButton}>
+              Apply
+            </Link>
+          </Task>
         )}
-      </section>
+        {toReview.length > 0 && (
+          <Task
+            title={`${toReview.length} new ${toReview.length === 1 ? "job" : "jobs"} to review`}
+            text="The search found them for you. Say which ones you like."
+          >
+            <Link href="/jobs" className={toApply > 0 ? lineButton : blackButton}>
+              Review
+            </Link>
+          </Task>
+        )}
+        {waiting > 0 && (
+          <Task
+            title={`Waiting for ${waiting} ${waiting === 1 ? "answer" : "answers"}`}
+            text="Nothing to do. If one of them replies, open its card and add the next step."
+          >
+            <Link href="/applications" className={lineButton}>
+              See them
+            </Link>
+          </Task>
+        )}
+      </ul>
     </div>
   );
 }
 
-function ApplicationList({ jobs }: { jobs: Job[] }) {
-  return (
-    <ul className="divide-y divide-stone-200">
-      {jobs.map((job) => {
-        const status = job.closed_reason ? `closed:${job.closed_reason}` : job.status!;
-        return (
-          <li
-            key={job.job_id}
-            className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
-          >
-            <div className="min-w-0">
-              <JobHeading job={job} />
-              {job.next_step && <p className="mt-1 text-sm">{job.next_step}</p>}
-            </div>
-            {/* The key starts the form again with the new status after saving. */}
-            <StatusForm
-              key={status}
-              applicationId={job.application_id!}
-              current={status}
-              title={job.title!}
-            />
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
+type TaskProps = { title: ReactNode; text: string; children: ReactNode };
 
-function JobToDecide({ job }: { job: Job }) {
-  const { strengths, gaps } = summarize(job.evaluation);
-  const reasons = job.fit === "high" ? [] : (job.reasons ?? []);
-
+function Task({ title, text, children }: TaskProps) {
   return (
-    <li className="rounded-lg border border-stone-200 bg-white p-4 sm:p-5">
-      <div className="flex flex-col-reverse items-start gap-2 sm:flex-row sm:justify-between sm:gap-6">
-        <JobHeading job={job} />
-        <FitBadge job={job} />
+    <li className="flex flex-col items-start justify-between gap-4 border-b border-black py-6 sm:flex-row sm:items-center sm:gap-10">
+      <div>
+        <h2 className="text-3xl leading-tight">{title}</h2>
+        <p className="mt-1 text-quiet">{text}</p>
       </div>
-      <dl className="mt-3 space-y-1 text-sm">
-        <Row label="You have" items={strengths} />
-        <Row label="Missing" items={gaps} />
-        <Row label="Why not high" items={reasons} />
-      </dl>
-      <DecideForm jobId={job.job_id!} title={job.title!} />
+      <div className="shrink-0">{children}</div>
     </li>
   );
-}
-
-function Row({ label, items }: { label: string; items: string[] }) {
-  return (
-    items.length > 0 && (
-      <div>
-        <dt className="inline font-medium">{label}: </dt>
-        <dd className="inline text-stone-700">{items.join("; ")}</dd>
-      </div>
-    )
-  );
-}
-
-function Folded({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <details className="mt-6">
-      <summary className="w-fit cursor-pointer rounded-md py-1 text-sm font-semibold text-stone-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">
-        {label}
-      </summary>
-      {children}
-    </details>
-  );
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="mt-2 text-stone-600">{children}</p>;
 }

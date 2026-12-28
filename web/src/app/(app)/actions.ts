@@ -4,19 +4,37 @@ import { revalidatePath } from "next/cache";
 
 import { requireUser } from "@/lib/auth";
 import { Constants, type Enums } from "@/lib/database.types";
+import { fingerprint, sourceName, urlKey } from "@/lib/job-link";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { error: string } | null;
 
 const TRY_AGAIN = { error: "It was not saved. Try again." };
 const MAX_REASON = 500;
+const MAX_TITLE = 200;
+const STEP_TYPES = ["interview", "test", "other"] as const;
 
 // A Server Action is a public address: the browser can send anything. Every value is checked
 // here, and the database checks again that the job belongs to this person.
 
+function isId(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) > 0;
+}
+
 function readId(form: FormData, name: string): number | null {
   const id = Number(form.get(name));
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
+  return isId(id) ? id : null;
+}
+
+function readText(form: FormData, name: string): string {
+  return String(form.get(name) ?? "")
+    .trim()
+    .slice(0, MAX_TITLE);
+}
+
+function readLink(text: string): URL | null {
+  const url = URL.parse(text.trim());
+  return url?.protocol === "https:" && url.hostname.includes(".") ? url : null;
 }
 
 function readOption<T extends string>(value: string | undefined, options: readonly T[]): T | null {
@@ -27,7 +45,9 @@ export async function decide(_previous: ActionResult, form: FormData): Promise<A
   await requireUser();
   const jobId = readId(form, "jobId");
   const decision = readOption(String(form.get("decision")), Constants.public.Enums.decision);
-  const reason = String(form.get("reason") ?? "").slice(0, MAX_REASON);
+  // The form has a text box and buttons with common reasons: the last one with text wins.
+  const reasons = form.getAll("reason").map((value) => String(value).trim());
+  const reason = (reasons.findLast((value) => value !== "") ?? "").slice(0, MAX_REASON);
   if (!jobId || !decision) {
     return TRY_AGAIN;
   }
@@ -41,33 +61,118 @@ export async function decide(_previous: ActionResult, form: FormData): Promise<A
   if (error) {
     return TRY_AGAIN;
   }
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return null;
 }
 
-/** The form sends "sent", or "closed:rejected_by_company" when it needs a reason. */
-export async function changeStatus(_previous: ActionResult, form: FormData): Promise<ActionResult> {
+/** Only a closed application has a reason, and it always needs one. */
+export async function moveApplication(
+  applicationId: number,
+  status: Enums<"application_status">,
+  reason?: Enums<"closed_reason">,
+): Promise<ActionResult> {
   await requireUser();
-  const applicationId = readId(form, "applicationId");
-  const [statusText, reasonText] = String(form.get("status")).split(":");
-  const status = readOption(statusText, Constants.public.Enums.application_status);
-  const reason: Enums<"closed_reason"> | null = readOption(
-    reasonText,
-    Constants.public.Enums.closed_reason,
-  );
-  if (!applicationId || !status || (status === "closed") !== (reason !== null)) {
+  const newStatus = readOption(status, Constants.public.Enums.application_status);
+  const newReason = readOption(reason, Constants.public.Enums.closed_reason);
+  if (!isId(applicationId) || !newStatus || (newStatus === "closed") !== (newReason !== null)) {
     return TRY_AGAIN;
   }
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_application_status", {
     p_application_id: applicationId,
-    p_status: status,
-    ...(reason ? { p_closed_reason: reason } : {}),
+    p_status: newStatus,
+    ...(newReason ? { p_closed_reason: newReason } : {}),
   });
   if (error) {
     return TRY_AGAIN;
   }
-  revalidatePath("/");
+  revalidatePath("/", "layout");
+  return null;
+}
+
+/** The app never opens the link: it only uses it to recognise a job that is already here. */
+export async function addJob(
+  form: FormData,
+): Promise<{ applicationId: number } | { error: string }> {
+  await requireUser();
+  const url = readLink(String(form.get("url")));
+  const title = readText(form, "title");
+  const company = readText(form, "company");
+  const status = readOption(String(form.get("status")), Constants.public.Enums.application_status);
+  if (!url) {
+    return { error: "Use a complete link, starting with https://" };
+  }
+  if (!title || !company) {
+    return { error: "Write the job title and the company." };
+  }
+  if (!status || status === "closed") {
+    return TRY_AGAIN;
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("add_own_job", {
+    p_url: url.href,
+    p_url_key: urlKey(url),
+    p_source: sourceName(url),
+    p_fingerprint: fingerprint(title, company),
+    p_title: title,
+    p_company: company,
+    p_status: status,
+  });
+  if (error) {
+    return TRY_AGAIN;
+  }
+  revalidatePath("/", "layout");
+  return { applicationId: data };
+}
+
+export async function addStep(_previous: ActionResult, form: FormData): Promise<ActionResult> {
+  await requireUser();
+  const applicationId = readId(form, "applicationId");
+  const type = readOption(String(form.get("type")), STEP_TYPES);
+  const title = String(form.get("title") ?? "")
+    .trim()
+    .slice(0, MAX_TITLE);
+  const happensAt = new Date(String(form.get("happensAt")));
+  if (!title || Number.isNaN(happensAt.getTime())) {
+    return { error: "Write what it is, and choose the day." };
+  }
+  if (!applicationId || !type) {
+    return TRY_AGAIN;
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("events").insert({
+    application_id: applicationId,
+    type,
+    title,
+    happens_at: happensAt.toISOString(),
+    has_time: form.get("hasTime") === "true",
+  });
+  if (error) {
+    return TRY_AGAIN;
+  }
+  revalidatePath("/", "layout");
+  return null;
+}
+
+export async function finishStep(stepId: number): Promise<ActionResult> {
+  await requireUser();
+  if (!isId(stepId)) {
+    return TRY_AGAIN;
+  }
+
+  const supabase = await createClient();
+  // Another person's step is not an error for the database: it just finds nothing to change.
+  const { data, error } = await supabase
+    .from("events")
+    .update({ done_at: new Date().toISOString() })
+    .eq("id", stepId)
+    .select("id");
+  if (error || data.length === 0) {
+    return TRY_AGAIN;
+  }
+  revalidatePath("/", "layout");
   return null;
 }

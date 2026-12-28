@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 
 import "./globals.css";
 
@@ -8,10 +8,12 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
+export const viewport: Viewport = { themeColor: "#ffffff" };
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
-      <body className="min-h-dvh bg-stone-50 text-stone-900 antialiased">{children}</body>
+      <body className="min-h-dvh">{children}</body>
     </html>
   );
 }

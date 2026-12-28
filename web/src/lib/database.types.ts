@@ -195,8 +195,10 @@ export type Database = {
           application_id: number
           created_at: string
           details: string
+          done_at: string | null
           ends_at: string | null
           happens_at: string
+          has_time: boolean
           id: number
           title: string
           type: Database["public"]["Enums"]["event_type"]
@@ -207,8 +209,10 @@ export type Database = {
           application_id: number
           created_at?: string
           details?: string
+          done_at?: string | null
           ends_at?: string | null
           happens_at: string
+          has_time?: boolean
           id?: never
           title: string
           type: Database["public"]["Enums"]["event_type"]
@@ -218,8 +222,10 @@ export type Database = {
           application_id?: number
           created_at?: string
           details?: string
+          done_at?: string | null
           ends_at?: string | null
           happens_at?: string
+          has_time?: boolean
           id?: never
           title?: string
           type?: Database["public"]["Enums"]["event_type"]
@@ -473,23 +479,35 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
-      upcoming_events: {
+      next_steps: {
         Row: {
+          application_id: number | null
           company: string | null
-          details: string | null
           ends_at: string | null
-          event_id: number | null
           happens_at: string | null
-          job_id: number | null
+          has_time: boolean | null
+          is_past: boolean | null
           job_title: string | null
+          step_id: number | null
           title: string | null
-          type: Database["public"]["Enums"]["event_type"] | null
         }
         ComputedFields: never
         Relationships: []
       }
     }
     Functions: {
+      add_own_job: {
+        Args: {
+          p_company: string
+          p_fingerprint: string
+          p_source: string
+          p_status?: Database["public"]["Enums"]["application_status"]
+          p_title: string
+          p_url: string
+          p_url_key: string
+        }
+        Returns: number
+      }
       decide_job: {
         Args: {
           p_decision: Database["public"]["Enums"]["decision"]

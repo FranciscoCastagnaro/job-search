@@ -2,7 +2,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(40);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -31,8 +31,8 @@ grant select on ids to authenticated, anon;
 
 set local role anon;
 select throws_ok('select * from public.my_jobs', '42501', null, 'a visitor cannot read my_jobs');
-select throws_ok('select * from public.upcoming_events', '42501', null,
-  'a visitor cannot read upcoming_events');
+select throws_ok('select * from public.next_steps', '42501', null,
+  'a visitor cannot read next_steps');
 select throws_ok($$select public.decide_job(1, 'liked')$$, '42501', null,
   'a visitor cannot decide');
 select throws_ok($$select public.set_application_status(1, 'offer')$$, '42501', null,
@@ -42,7 +42,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a"}';
 select results_eq('select title from public.my_jobs order by title', array['Ana 1', 'Ana 2'],
   'the view shows only her jobs');
-select is_empty('select * from public.upcoming_events', 'she does not see the interview of Beto');
+select is_empty('select * from public.next_steps', 'she does not see the interview of Beto');
 select throws_ok($$select public.decide_job((select beto from ids), 'liked')$$, 'P0002', null,
   'she cannot decide on a job of Beto');
 select throws_ok(
@@ -73,5 +73,80 @@ select lives_ok($$select public.set_application_status(
   'she can reopen it');
 select is((select closed_reason from public.applications), null, 'reopening clears the reason');
 
+-- Next steps
+insert into public.events (application_id, type, title, happens_at, has_time)
+select application_id, 'interview', step.title, step.happens_at, step.has_time
+from public.my_jobs, (values
+  ('Tomorrow', now() + interval '1 day', true),
+  ('Started 30 minutes ago', now() - interval '30 minutes', true),
+  ('Two hours ago', now() - interval '2 hours', true),
+  ('The day ended', now() - interval '1 minute', false)
+) as step (title, happens_at, has_time)
+where my_jobs.title = 'Ana 1';
+select results_eq('select title, is_past from public.next_steps order by title',
+  $$values ('Started 30 minutes ago', false), ('The day ended', true), ('Tomorrow', false),
+    ('Two hours ago', true)$$, 'she sees her steps, and which ones have passed');
+select is((select count(*) from public.next_steps where company is null and job_title = 'Ana 1'),
+  4::bigint, 'each step says which job it is for');
+update public.events set done_at = now() where title = 'Two hours ago';
+select is_empty($$select from public.next_steps where title = 'Two hours ago'$$,
+  'a step that is done leaves the list');
+select isnt_empty($$select from public.events where title = 'Two hours ago'$$,
+  'but it stays in the history');
+select throws_ok($$insert into public.events (application_id, type, title, happens_at)
+  values ((select application_beto from ids), 'other', 'x', now())$$, '23503', null,
+  'she cannot add a step to an application of Beto');
+select throws_ok($$insert into public.events (user_id, application_id, type, title, happens_at)
+  values ('00000000-0000-0000-0000-00000000000b', (select application_beto from ids), 'other',
+    'x', now())$$, '42501', null, 'not even saying she is Beto');
+update public.events set done_at = now();
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-0000-0000-00000000000b"}', true);
+select results_eq('select title from public.next_steps', array['Interview of Beto'],
+  'she cannot mark a step of Beto as done');
+select is((select count(*) from public.events where title = 'Tomorrow'), 0::bigint,
+  'Beto does not see the steps of Ana');
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-0000-0000-00000000000a"}', true);
+update public.events set done_at = null where title = 'Tomorrow';
+select isnt_empty('select from public.next_steps', 'she undoes one');
+select public.set_application_status(
+  (select application_id from public.my_jobs where title = 'Ana 1'), 'closed', 'withdrawn');
+select is_empty('select from public.next_steps', 'a closed application has no next steps');
+
+-- Adding a job she found
+select lives_ok($$select public.add_own_job('https://x.com/new', 'test-new', 'x.com', 'new',
+  ' Backend ', ' Test Orchard ', 'interview')$$, 'she adds a job');
+select results_eq(
+  $$select company, status::text, decision::text, fit::text from public.my_jobs
+    where title = 'Backend'$$,
+  $$values ('Test Orchard', 'interview', 'liked', null)$$, 'it is in her applications');
+select is(
+  public.add_own_job('https://x.com/new', 'test-new', 'x.com', 'new', 'Other', 'Other', 'sent'),
+  (select application_id from public.my_jobs where title = 'Backend'),
+  'adding it again returns the same one');
+select results_eq($$select title, status::text from public.my_jobs where url = 'https://x.com/new'$$,
+  $$values ('Backend', 'interview')$$, 'and changes nothing in it');
+select lives_ok($$select public.add_own_job('https://x.com/3', 'test-beto', 'x.com', '3',
+  'Hacked', 'Hacked')$$, 'she adds a job that Beto has too');
+select results_eq($$select title from public.my_jobs where url = 'https://x.com/3'$$,
+  array['Beto'], 'she cannot change the title that Beto sees');
+select is((select count(*) from public.applications where status = 'sent'), 0::bigint,
+  'she gets her own application, not the one of Beto');
+select throws_ok($$select public.add_own_job('http://x.com', 'k', 'x', 'f', 'T', 'C')$$, '23514',
+  null, 'the link must be https');
+select throws_ok($$select public.add_own_job('https://x.com', 'k', 'x', 'f', ' ', 'C')$$, '22023',
+  null, 'the title is required');
+select throws_ok(
+  $$select public.add_own_job('https://x.com', 'k', 'x', 'f', repeat('x', 201), 'C')$$, '22023',
+  null, 'the title has a limit');
+select set_config('request.jwt.claims', '{}', true);
+select throws_ok($$select public.add_own_job('https://x.com', 'k', 'x', 'f', 'T', 'C')$$, '42501',
+  null, 'nobody without a user');
+set local role anon;
+select throws_ok($$select public.add_own_job('https://x.com', 'k', 'x', 'f', 'T', 'C')$$, '42501',
+  null, 'a visitor cannot add jobs');
+
+reset role;
 select * from finish();
 rollback;

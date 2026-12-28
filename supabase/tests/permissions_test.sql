@@ -1,5 +1,8 @@
 -- Two invented people, Ana and Beto, try to reach each other's data.
 -- Run with: supabase test db
+--
+-- The database can have real data too, so everything here is limited to the two of them. At the
+-- end, rollback undoes it all.
 
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -7,40 +10,49 @@ select plan(37);
 
 -- Data, created as the administrator -----------------------------------------------------------
 
-insert into auth.users (id, email) values
-  ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
-  ('00000000-0000-0000-0000-00000000000b', 'beto@example.com');
-insert into public.companies (name) values ('Acme'), ('Recruiter'), ('Hidden Inc');
+create temporary table people on commit drop as
+select * from (values
+  ('00000000-0000-0000-0000-00000000000a'::uuid, 'ana@example.com'),
+  ('00000000-0000-0000-0000-00000000000b'::uuid, 'beto@example.com')
+) as person (id, email);
+insert into auth.users (id, email) select id, email from people;
+insert into public.companies (name) values
+  ('Test Acme'), ('Test Recruiter'), ('Test Hidden Inc');
 insert into public.jobs (company_id, via_company_id, title, url, url_key, fingerprint)
-select company.id, recruiter.id, item.title, 'https://x.com/' || item.key, item.key, item.key
+select company.id, recruiter.id, item.title, 'https://x.com/' || item.key,
+  'test-' || item.key, 'test-' || item.key
 from (values
-  ('ana', 'Job for Ana', 'Acme', 'Recruiter'),
-  ('beto', 'Job for Beto', 'Hidden Inc', null)
+  ('ana', 'Job for Ana', 'Test Acme', 'Test Recruiter'),
+  ('beto', 'Job for Beto', 'Test Hidden Inc', null)
 ) as item (key, title, company, recruiter)
 join public.companies company on company.name = item.company
 left join public.companies recruiter on recruiter.name = item.recruiter;
 insert into public.matches (user_id, job_id)
-select '00000000-0000-0000-0000-00000000000a'::uuid, id from public.jobs where url_key = 'ana'
+select '00000000-0000-0000-0000-00000000000a'::uuid, id from public.jobs where url_key = 'test-ana'
 union all
-select '00000000-0000-0000-0000-00000000000b'::uuid, id from public.jobs where url_key = 'beto';
+select '00000000-0000-0000-0000-00000000000b'::uuid, id from public.jobs where url_key = 'test-beto';
 insert into public.cvs (user_id, name, content, is_active) values
   ('00000000-0000-0000-0000-00000000000a', 'Ana CV', 'Django', true),
   ('00000000-0000-0000-0000-00000000000b', 'Beto CV', 'React', true);
 insert into public.search_targets (user_id, goal, country) values
   ('00000000-0000-0000-0000-00000000000b', 'Frontend', 'AR');
 insert into public.applications (user_id, job_id, status)
-select user_id, job_id, 'sent' from public.matches;
+select user_id, job_id, 'sent' from public.matches where user_id in (select id from people);
 insert into public.notes (user_id, application_id, body)
-select user_id, id, 'private' from public.applications;
+select user_id, id, 'private' from public.applications
+where user_id in (select id from people);
 insert into public.contacts (user_id, application_id, name)
-select user_id, id, 'Someone' from public.applications;
+select user_id, id, 'Someone' from public.applications
+where user_id in (select id from people);
 insert into public.agent_runs (user_id, kind, model, spending_limit) values
   ('00000000-0000-0000-0000-00000000000b', 'search', 'model', 2);
-insert into public.job_boards (url) values ('https://jobs.example.com/acme');
+insert into public.job_boards (url) values ('https://test.example.com/acme');
 
 -- What Ana will try to touch. Temporary tables, because she cannot see these ids herself.
 create temporary table beto on commit drop as
-select job_id, id as application_id, (select id from public.cvs where name = 'Beto CV') as cv_id
+select job_id, id as application_id, (
+  select id from public.cvs where user_id = '00000000-0000-0000-0000-00000000000b'
+) as cv_id
 from public.applications where user_id = '00000000-0000-0000-0000-00000000000b';
 grant select on beto to authenticated;
 
@@ -72,7 +84,7 @@ select throws_ok('delete from public.notes', '42501', null, 'a visitor cannot de
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a"}';
 select results_eq('select title from public.jobs', array['Job for Ana'], 'she sees only her job');
-select results_eq('select name from public.companies order by name', array['Acme', 'Recruiter'],
+select results_eq('select name from public.companies order by name', array['Test Acme', 'Test Recruiter'],
   'she sees only the companies of her job');
 select results_eq('select name from public.cvs', array['Ana CV'], 'she sees only her CV');
 select is((select count(*) from public.matches), 1::bigint, 'she sees only her match');
@@ -129,12 +141,19 @@ select throws_ok($$update public.applications set status = 'closed'$$, '23514', 
 reset role;
 delete from auth.users where email = 'beto@example.com';
 select is(
-  (select count(*) from public.cvs) + (select count(*) from public.applications)
-    + (select count(*) from public.notes) + (select count(*) from public.contacts)
-    + (select count(*) from public.matches) + (select count(*) from public.agent_runs)
-    + (select count(*) from public.search_targets),
+  (select count(*) from (
+    select user_id from public.cvs
+    union all select user_id from public.applications
+    union all select user_id from public.notes
+    union all select user_id from public.contacts
+    union all select user_id from public.matches
+    union all select user_id from public.agent_runs
+    union all select user_id from public.search_targets
+  ) as private_data where user_id in (select id from people)),
   5::bigint, 'deleting Beto deletes all his data and none of the data of Ana');
-select is((select count(*) from public.jobs), 2::bigint, 'the shared jobs stay');
+select is(
+  (select count(*) from public.jobs where url_key in ('test-ana', 'test-beto')), 2::bigint,
+  'the shared jobs stay');
 
 select * from finish();
 rollback;
