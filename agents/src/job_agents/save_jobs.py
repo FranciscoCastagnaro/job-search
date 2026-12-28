@@ -1,0 +1,173 @@
+"""Save the text of job postings so they can be rated by hand.
+
+Reads one URL per line from data/private/job_urls.txt and writes one file per
+posting to data/private/jobs/. Supports Ashby and Greenhouse links.
+
+Run from agents/:  uv run python -m job_agents.save_jobs
+"""
+
+import csv
+import html
+import json
+import re
+import ssl
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlparse
+
+import certifi
+
+PRIVATE_DIR = Path(__file__).resolve().parents[3] / "data" / "private"
+BLOCK_TAGS = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+FetchJson = Callable[[str], dict]
+
+
+class JobNotFoundError(Exception):
+    """The posting is not on the board, so it is probably closed."""
+
+
+@dataclass
+class Job:
+    title: str
+    location: str
+    salary: str
+    url: str
+    text: str
+
+
+def fetch_json(url: str) -> dict:
+    request = urllib.request.Request(url, headers={"User-Agent": "job-search (personal project)"})
+    # Some Python installs on macOS have no certificates of their own, so certifi's are used.
+    context = ssl.create_default_context(cafile=certifi.where())
+    with urllib.request.urlopen(request, timeout=30, context=context) as response:
+        return json.load(response)
+
+
+class _TextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in BLOCK_TAGS:
+            self.parts.append("\n- " if tag == "li" else "\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in BLOCK_TAGS and tag != "li":
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def html_to_text(content: str) -> str:
+    # Greenhouse sends the HTML escaped (&lt;p&gt;), so it is unescaped first.
+    parser = _TextExtractor()
+    parser.feed(html.unescape(content))
+    parser.close()
+    lines = [" ".join(line.split()) for line in "".join(parser.parts).splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def get_ashby_job(board: str, job_id: str, fetch: FetchJson) -> Job:
+    data = fetch(f"https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true")
+    for job in data["jobs"]:
+        if job["jobUrl"].rstrip("/").endswith(job_id):
+            compensation = job.get("compensation") or {}
+            # Ashby keeps one main location and puts the others in a separate list.
+            others = [place["location"] for place in job.get("secondaryLocations") or []]
+            locations = [job.get("location"), *others]
+            return Job(
+                title=job["title"].strip(),
+                location="; ".join(place for place in locations if place),
+                salary=compensation.get("compensationTierSummary") or "",
+                url=job["jobUrl"],
+                text=job["descriptionPlain"].strip(),
+            )
+    raise JobNotFoundError
+
+
+def get_greenhouse_job(board: str, job_id: str, fetch: FetchJson) -> Job:
+    try:
+        job = fetch(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{job_id}")
+    except HTTPError as error:
+        if error.code == 404:
+            raise JobNotFoundError from error
+        raise
+    return Job(
+        title=job["title"].strip(),
+        location=(job.get("location") or {}).get("name") or "",
+        salary="",
+        url=job["absolute_url"],
+        text=html_to_text(job["content"]),
+    )
+
+
+def get_job(url: str, fetch: FetchJson = fetch_json) -> Job:
+    parsed = urlparse(url)
+    parts = parsed.path.strip("/").split("/")
+    if parsed.hostname == "jobs.ashbyhq.com" and len(parts) >= 2:
+        return get_ashby_job(parts[0], parts[1], fetch)
+    if (
+        parsed.hostname in {"boards.greenhouse.io", "job-boards.greenhouse.io"}
+        and len(parts) == 3
+        and parts[1] == "jobs"
+    ):
+        return get_greenhouse_job(parts[0], parts[2], fetch)
+    raise ValueError(f"unsupported link: {url}")
+
+
+def to_markdown(job: Job) -> str:
+    header = [f"# {job.title}", "", f"- Link: {job.url}", f"- Location: {job.location or '?'}"]
+    if job.salary:
+        header.append(f"- Salary: {job.salary}")
+    return "\n".join([*header, "", job.text, ""])
+
+
+def save_jobs(private_dir: Path = PRIVATE_DIR, fetch: FetchJson = fetch_json) -> None:
+    """Save every posting. Existing files and ratings are never overwritten."""
+    jobs_dir = private_dir / "jobs"
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+    urls = (private_dir / "job_urls.txt").read_text(encoding="utf-8").split()
+
+    for number, url in enumerate(urls, start=1):
+        job_id = f"{number:03}"
+        if any(jobs_dir.glob(f"{job_id}-*.md")):
+            print(f"{job_id}  already saved")
+            continue
+        try:
+            job = get_job(url, fetch)
+        except JobNotFoundError:
+            print(f"{job_id}  closed: {url}")
+            continue
+        except (OSError, ValueError, KeyError) as error:
+            # One broken link must not stop the others.
+            print(f"{job_id}  ERROR {type(error).__name__}: {error}")
+            continue
+        slug = re.sub(r"[^a-z0-9]+", "-", job.title.lower()).strip("-")[:60]
+        (jobs_dir / f"{job_id}-{slug}.md").write_text(to_markdown(job), encoding="utf-8")
+        print(f"{job_id}  saved: {job.title}")
+
+    add_missing_ratings(private_dir)
+
+
+def add_missing_ratings(private_dir: Path) -> None:
+    ratings_file = private_dir / "ratings.csv"
+    if not ratings_file.exists():
+        ratings_file.write_text("job_id,fit,interest,reason\n", encoding="utf-8")
+    content = ratings_file.read_text(encoding="utf-8")
+    known = {row["job_id"] for row in csv.DictReader(content.splitlines())}
+    saved = sorted(path.name[:3] for path in (private_dir / "jobs").glob("*.md"))
+    missing = [f"{job_id},,,\n" for job_id in saved if job_id not in known]
+    if missing:
+        separator = "" if content.endswith("\n") else "\n"
+        ratings_file.write_text(content + separator + "".join(missing), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    save_jobs()
