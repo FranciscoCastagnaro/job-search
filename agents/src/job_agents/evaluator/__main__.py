@@ -1,6 +1,9 @@
 """Evaluate the saved jobs and compare the result with the ratings made by hand.
 
 Run from agents/:  uv run python -m job_agents.evaluator --jobs 001 002
+
+With --found, evaluate the new jobs from job_agents.search and write the list in
+data/private/found/ranking.md, best first.
 """
 
 import argparse
@@ -12,6 +15,7 @@ from pathlib import Path
 import anthropic
 
 from job_agents.evaluator.claude import PRICES, Budget, BudgetExceededError, evaluate
+from job_agents.evaluator.ranking import already_evaluated, write_ranking
 from job_agents.evaluator.rating import rate
 from job_agents.evaluator.report import compare, describe, read_ratings
 from job_agents.save_jobs import PRIVATE_DIR
@@ -20,13 +24,14 @@ from job_agents.save_jobs import PRIVATE_DIR
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="evaluator", description="Evaluate the saved jobs.")
     parser.add_argument("--jobs", nargs="+", metavar="ID", help="for example 001 002 (default all)")
+    parser.add_argument("--found", action="store_true", help="evaluate what the search found")
     parser.add_argument("--model", choices=PRICES, default="claude-sonnet-5-6")
     parser.add_argument("--limit", type=float, default=2.0, help="spending limit in dollars")
     return parser.parse_args(argv)
 
 
 def find_jobs(jobs_dir: Path, wanted: list[str] | None) -> list[Path]:
-    files = {path.name[:3]: path for path in sorted(jobs_dir.glob("*.md"))}
+    files = {path.name[:3]: path for path in sorted(jobs_dir.glob("[0-9][0-9][0-9]-*.md"))}
     unknown = set(wanted or []) - files.keys()
     if unknown:
         raise SystemExit(f"These jobs are not saved: {', '.join(sorted(unknown))}")
@@ -39,15 +44,17 @@ def run(
     model: str,
     limit: float,
     private_dir: Path = PRIVATE_DIR,
+    found: bool = False,
 ) -> Path:
     cv = (private_dir / "cv.md").read_text(encoding="utf-8")
     if not cv.strip():
         raise SystemExit("cv.md is empty")
     # Only used to compare at the end: the ratings are never sent to Claude.
-    by_hand = read_ratings(private_dir / "ratings.csv")
+    # The jobs found by the search have their own numbers, so the ratings are not theirs.
+    by_hand = {} if found else read_ratings(private_dir / "ratings.csv")
 
     started = datetime.now()
-    runs_dir = private_dir / "runs"
+    runs_dir = private_dir / "found" / "runs" if found else private_dir / "runs"
     runs_dir.mkdir(exist_ok=True)
     log_file = runs_dir / f"{started:%Y%m%d-%H%M%S}-{model}.json"
     budget = Budget(limit)
@@ -134,11 +141,19 @@ def print_summary(log: dict, by_hand: dict[str, str], fits: dict[str, str]) -> N
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
-    jobs = find_jobs(PRIVATE_DIR / "jobs", args.jobs)
+    found_dir = PRIVATE_DIR / "found"
+    jobs = find_jobs(found_dir if args.found else PRIVATE_DIR / "jobs", args.jobs)
+    if args.found and not args.jobs:
+        done = already_evaluated(found_dir)
+        jobs = [path for path in jobs if path.name[:3] not in done]
+    if not jobs:
+        raise SystemExit("There are no jobs to evaluate.")
     # evaluate() already retries. With the SDK's own retries, some calls would not be counted.
     client = anthropic.Anthropic(max_retries=0)
-    log_file = run(client, jobs, args.model, args.limit)
+    log_file = run(client, jobs, args.model, args.limit, found=args.found)
     print(f"\nDetails: {log_file.with_suffix('.md')}")
+    if args.found:
+        print(f"Your list: {write_ranking(found_dir)}")
 
 
 if __name__ == "__main__":

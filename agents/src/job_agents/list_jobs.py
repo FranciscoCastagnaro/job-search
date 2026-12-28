@@ -13,11 +13,13 @@ from urllib.parse import urlparse
 
 from job_agents.save_jobs import (
     GREENHOUSE_HOSTS,
+    LEVER_HOSTS,
     PRIVATE_DIR,
     FetchJson,
     ashby_locations,
     fetch_json,
     job_key,
+    lever_location,
     read_picked_urls,
     read_urls,
 )
@@ -52,6 +54,9 @@ def list_board(board_url: str, fetch: FetchJson = fetch_json) -> list[tuple[str,
             )
             for job in data["jobs"]
         ]
+    elif parsed.hostname in LEVER_HOSTS:
+        data = fetch(f"https://{LEVER_HOSTS[parsed.hostname]}/v0/postings/{board}?mode=json")
+        jobs = [(job["text"], lever_location(job), job["hostedUrl"]) for job in data]
     else:
         raise ValueError(f"unsupported board: {board_url}")
 

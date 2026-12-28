@@ -13,7 +13,7 @@ It only orders the list. The candidate sees every position and decides which one
 | **Low** | The candidate has neither the main technology nor a similar one, or something rules them out, such as location or language. |
 
 - The **main technology** is the one the position is built around, usually named in the title or first in the requirements. If there are several, having one of them is enough.
-- The **important requirements** are the skills and technologies the posting asks for as required. Years, background and "nice to have" items are not counted here: see the adjustments.
+- The **important requirements** are the skills and technologies the posting asks for as required. Years, background and "nice to have" items are not counted here: see the adjustments. General qualities and ways of working that a CV rarely mentions, such as communication or writing clean code, are reported but not counted.
 - When in doubt between two ratings, choose the higher one. Missing a good position is worse than looking at a mediocre one.
 
 ## Adjustments

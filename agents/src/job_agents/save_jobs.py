@@ -1,7 +1,8 @@
 """Save the text of job postings so they can be rated by hand.
 
 Reads one URL per line from data/private/job_urls.txt and writes one file per
-posting to data/private/jobs/. Supports Ashby and Greenhouse links. The jobs
+posting to data/private/jobs/. Supports Ashby, Greenhouse and Lever
+links. The jobs
 marked with [x] in data/private/open_jobs.txt (see list_jobs) are added first.
 
 Run from agents/:  uv run python -m job_agents.save_jobs
@@ -17,8 +18,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 from urllib.error import HTTPError
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import certifi
 
@@ -27,7 +29,10 @@ BLOCK_TAGS = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", 
 
 GREENHOUSE_HOSTS = {"boards.greenhouse.io", "job-boards.greenhouse.io"}
 
-FetchJson = Callable[[str], dict]
+LEVER_HOSTS = {"jobs.lever.co": "api.lever.co", "jobs.eu.lever.co": "api.eu.lever.co"}
+USER_AGENT = "job-search/0.1 (+https://github.com/FranciscoCastagnaro/job-search)"
+
+FetchJson = Callable[[str], Any]
 
 
 class JobNotFoundError(Exception):
@@ -41,14 +46,19 @@ class Job:
     salary: str
     url: str
     text: str
+    company: str = ""
 
 
-def fetch_json(url: str) -> dict:
-    request = urllib.request.Request(url, headers={"User-Agent": "job-search (personal project)"})
+def fetch_json(url: str) -> Any:
+    return json.loads(fetch_bytes(url))
+
+
+def fetch_bytes(url: str, limit: int = 20_000_000) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     # Some Python installs on macOS have no certificates of their own, so certifi's are used.
     context = ssl.create_default_context(cafile=certifi.where())
     with urllib.request.urlopen(request, timeout=30, context=context) as response:
-        return json.load(response)
+        return response.read(limit)
 
 
 class _TextExtractor(HTMLParser):
@@ -94,6 +104,7 @@ def get_ashby_job(board: str, job_id: str, fetch: FetchJson) -> Job:
                 salary=compensation.get("compensationTierSummary") or "",
                 url=job["jobUrl"],
                 text=job["descriptionPlain"].strip(),
+                company=unquote(board),
             )
     raise JobNotFoundError
 
@@ -111,7 +122,40 @@ def get_greenhouse_job(board: str, job_id: str, fetch: FetchJson) -> Job:
         salary="",
         url=job["absolute_url"],
         text=html_to_text(job["content"]),
+        company=job.get("company_name") or unquote(board),
     )
+
+
+def get_lever_job(host: str, board: str, job_id: str, fetch: FetchJson) -> Job:
+    try:
+        job = fetch(f"https://{LEVER_HOSTS[host]}/v0/postings/{board}/{job_id}?mode=json")
+    except HTTPError as error:
+        if error.code == 404:
+            raise JobNotFoundError from error
+        raise
+    # Lever keeps the requirements apart from the description, as lists with a title.
+    lists = [f"{item['text']}\n{html_to_text(item['content'])}" for item in job.get("lists") or []]
+    parts = [job.get("descriptionPlain") or "", *lists, job.get("additionalPlain") or ""]
+    return Job(
+        title=job["text"].strip(),
+        location=lever_location(job),
+        salary=job.get("salaryDescriptionPlain") or lever_salary(job.get("salaryRange")),
+        url=job["hostedUrl"],
+        text="\n\n".join(part.strip() for part in parts if part.strip()),
+        company=unquote(board),
+    )
+
+
+def lever_location(job: dict) -> str:
+    places = [(job.get("categories") or {}).get("location"), job.get("workplaceType")]
+    return "; ".join(place for place in places if place)
+
+
+def lever_salary(salary: dict | None) -> str:
+    if not salary:
+        return ""
+    values = (salary.get(key) for key in ("currency", "min", "max", "interval"))
+    return " ".join(str(value) for value in values if value is not None)
 
 
 def get_job(url: str, fetch: FetchJson = fetch_json) -> Job:
@@ -121,11 +165,15 @@ def get_job(url: str, fetch: FetchJson = fetch_json) -> Job:
         return get_ashby_job(parts[0], parts[1], fetch)
     if parsed.hostname in GREENHOUSE_HOSTS and len(parts) == 3 and parts[1] == "jobs":
         return get_greenhouse_job(parts[0], parts[2], fetch)
+    if parsed.hostname in LEVER_HOSTS and len(parts) >= 2:
+        return get_lever_job(parsed.hostname, parts[0], parts[1], fetch)
     raise ValueError(f"unsupported link: {url}")
 
 
 def to_markdown(job: Job) -> str:
     header = [f"# {job.title}", "", f"- Link: {job.url}", f"- Location: {job.location or '?'}"]
+    if job.company:
+        header.insert(2, f"- Company: {job.company}")
     if job.salary:
         header.append(f"- Salary: {job.salary}")
     return "\n".join([*header, "", job.text, ""])
