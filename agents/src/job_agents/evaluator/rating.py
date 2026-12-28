@@ -49,6 +49,8 @@ def rate(evaluation: Evaluation) -> Rating:
             missing = (item.years_required or 0) - (item.years_shown or 0)
             if missing > YEARS_TOLERANCE:
                 reasons.append(f"{missing:.2g} years short: {item.name}")
+        elif item.kind == "background" and item.match == "none":
+            reasons.append(f"required background missing: {item.name}")
 
     if reasons:
         return Rating("medium", score, reasons)

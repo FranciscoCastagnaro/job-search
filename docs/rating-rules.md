@@ -2,7 +2,7 @@
 
 The rating answers the question **"Is this position worth a look?"**, not "Would the candidate be hired?".
 
-It only orders the list. The candidate sees every position and decides which ones to approve.
+It only orders the list. The candidate sees every position and decides which ones to approve. The rating describes the fit and is the same for anyone with the same CV: how much risk to take, or how urgently they need a job, is their own choice and never part of the rating.
 
 ## Ratings
 
@@ -21,7 +21,7 @@ It only orders the list. The candidate sees every position and decides which one
 - **Half matches:** a similar technology, or a skill the CV lists without showing where it was used, counts as half a requirement.
 - **Years of experience:** if the candidate is more than one year short of what the posting requires, high becomes medium. Missing years never make a position low.
 - **Nice to have:** these never change the rating. They are only reported as strengths or gaps.
-- **Background:** company type (startup or large company), industry and experience leading teams only count if the posting mentions them. They are reported as strengths or gaps, but never change the rating: a missing background rarely makes applying pointless.
+- **Background:** company type (startup or large company), industry and experience leading teams only count if the posting mentions them. If one is required and the candidate lacks it, high becomes medium, never low. If it is only preferred, it is reported but does not change the rating.
 
 ## Evidence
 
