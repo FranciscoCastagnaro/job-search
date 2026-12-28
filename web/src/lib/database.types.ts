@@ -516,6 +516,18 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_profile: {
+        Args: {
+          p_country: string
+          p_cv: string
+          p_cv_name: string
+          p_exclude?: string[]
+          p_goal: string
+          p_location?: string
+          p_min_salary?: string
+        }
+        Returns: undefined
+      }
       set_application_status: {
         Args: {
           p_application_id: number

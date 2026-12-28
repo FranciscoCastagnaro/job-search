@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type Props = { href: "/" | "/jobs" | "/applications"; label: string; count?: number };
+type Props = { href: "/" | "/jobs" | "/applications" | "/profile"; label: string; count?: number };
 
 export function NavLink({ href, label, count }: Props) {
   const isHere = usePathname() === href;

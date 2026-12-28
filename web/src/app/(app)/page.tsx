@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { companyOf, getJobs, getNextSteps } from "@/lib/jobs";
+import { requireProfile } from "@/lib/profile";
 import { blackButton, lineButton, link } from "@/lib/styles";
 
 import { AddJob } from "./_components/add-job";
@@ -14,6 +15,7 @@ import { EventTime } from "./_components/event-time";
 export const metadata: Metadata = { title: "Today · Job search" };
 
 export default async function TodayPage() {
+  await requireProfile();
   const [steps, { toReview, applications }] = await Promise.all([getNextSteps(), getJobs()]);
   const toApply = applications.filter((job) => job.status === "to_send").length;
   const waiting = applications.filter(

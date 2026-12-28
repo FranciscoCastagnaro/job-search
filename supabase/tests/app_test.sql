@@ -2,7 +2,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(50);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -146,6 +146,39 @@ select throws_ok($$select public.add_own_job('https://x.com', 'k', 'x', 'f', 'T'
 set local role anon;
 select throws_ok($$select public.add_own_job('https://x.com', 'k', 'x', 'f', 'T', 'C')$$, '42501',
   null, 'a visitor cannot add jobs');
+
+-- My profile
+select throws_ok($$select public.save_profile('cv.pdf', 'Django', 'Backend', 'AR')$$, '42501',
+  null, 'a visitor cannot save a profile');
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-0000-0000-00000000000b"}', true);
+select public.save_profile('beto.pdf', 'React', 'Frontend', 'ES');
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-0000-0000-00000000000a"}', true);
+select lives_ok($$select public.save_profile('cv.pdf', 'Django', 'Backend', 'AR', 'Remote',
+  '2,500 USD', array['On call'])$$, 'she saves her profile');
+select results_eq(
+  'select goal, country::text, location, min_salary, exclude from public.search_targets',
+  $$values ('Backend', 'AR', 'Remote', '2,500 USD', array['On call'])$$, 'the target is saved');
+select public.save_profile('cv.pdf', 'Django', 'AI engineer', 'AR');
+select results_eq('select goal from public.search_targets', array['AI engineer'],
+  'she changes what she wants');
+select is((select count(*) from public.cvs), 1::bigint, 'the same CV is not saved twice');
+select public.save_profile('new.pdf', 'Django and Go', 'AI engineer', 'AR');
+select results_eq('select name, is_active from public.cvs order by id',
+  $$values ('cv.pdf', false), ('new.pdf', true)$$, 'a new CV is the active one, the old one stays');
+select throws_ok($$select public.save_profile('big.pdf', repeat('x', 50001), 'Other', 'AR')$$,
+  '23514', null, 'a CV has a limit');
+select results_eq('select goal from public.search_targets', array['AI engineer'],
+  'if the CV fails, the target does not change either');
+select throws_ok($$select public.save_profile('cv.pdf', 'Django', 'Backend', 'ar')$$, '23514',
+  null, 'the country is two capital letters');
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-0000-0000-00000000000b"}', true);
+select results_eq(
+  'select cvs.content, goal from public.cvs join public.search_targets using (user_id)',
+  $$values ('React', 'Frontend')$$, 'the profile of Beto did not change');
 
 reset role;
 select * from finish();

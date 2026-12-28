@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { summarize } from "@/lib/evaluation";
 import { companyOf, getJobs, type Job } from "@/lib/jobs";
+import { requireProfile } from "@/lib/profile";
 import { blackButton } from "@/lib/styles";
 
 import { JobRow } from "../_components/job-row";
@@ -14,6 +15,7 @@ export const metadata: Metadata = { title: "New jobs · Job search" };
 const FIT = { high: "High fit", medium: "Medium fit", low: "Low fit" };
 
 export default async function NewJobsPage() {
+  await requireProfile();
   const { toReview, discarded } = await getJobs();
 
   return (

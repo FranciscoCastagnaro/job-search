@@ -9,4 +9,5 @@ export const chip =
   "transition-colors hover:border-black hover:bg-black hover:text-white disabled:opacity-50";
 export const link = "underline decoration-1 underline-offset-4 hover:decoration-2";
 export const input = "block h-12 w-full border border-black bg-white px-3";
+export const textarea = "block w-full border border-black bg-white p-3";
 export const select = `${input} select-arrow pr-10`;

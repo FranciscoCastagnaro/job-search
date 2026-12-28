@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { companyOf, getJobs, getNextSteps, type Job, type NextStep } from "@/lib/jobs";
+import { requireProfile } from "@/lib/profile";
 import { blackButton, lineButton } from "@/lib/styles";
 
 import { AddJob } from "../_components/add-job";
@@ -11,6 +12,7 @@ import type { Card } from "../_components/stages";
 export const metadata: Metadata = { title: "Applications · Job search" };
 
 export default async function ApplicationsPage() {
+  await requireProfile();
   const [{ applications }, steps] = await Promise.all([getJobs(), getNextSteps()]);
 
   return (
