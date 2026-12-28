@@ -10,6 +10,8 @@ from job_agents.evaluator.claude import Budget
 from job_agents.evaluator.ranking import already_evaluated, write_ranking
 from job_agents.save_jobs import JobNotFoundError, get_job
 from job_agents.search.__main__ import run
+from job_agents.search.decisions import read_decisions
+from job_agents.search.job_sites import search_get_on_board, search_himalayas
 from job_agents.search.pages import PageReader, UnreadablePageError, is_public, url_key
 from job_agents.search.target import Target
 from job_agents.search.triage import Candidate, triage
@@ -127,6 +129,7 @@ def test_reads_lever_jobs_with_their_requirements() -> None:
 @pytest.mark.parametrize(
     ("one", "other"),
     [
+        ("https://www.getonbrd.com/jobs/programming/dev-x", "https://www.getonbrd.com/jobs/dev-x"),
         ("https://www.x.com/jobs/1/?utm_source=a", "https://x.com/jobs/1"),
         ("https://jobs.ashbyhq.com/Acme/a1/application", "https://jobs.ashbyhq.com/acme/A1"),
         (
@@ -165,6 +168,11 @@ def web_answer(results: list[str], links: list[str], kind: str = "job") -> Block
         stop_reason="end_turn",
         usage=usage(1),
     )
+
+
+def keywords_answer(*keywords: str) -> Block:
+    text = json.dumps({"keywords": keywords})
+    return Block(content=[Block(type="text", text=text)], stop_reason="end_turn", usage=usage())
 
 
 def triage_answer(*choices: tuple[int, str]) -> Block:
@@ -226,6 +234,53 @@ ASHBY_JOB = {
 }
 
 
+GET_ON_BOARD_API = (
+    "https://www.getonbrd.com/api/v0/search/jobs?query=django&per_page=50&expand%5B%5D=company"
+)
+GET_ON_BOARD_JOB = {
+    "id": "dev-acme",
+    "attributes": {
+        "title": "Django Dev",
+        "description": "<p>Our team</p>",
+        "functions": "<ul><li>Build APIs</li></ul>",
+        "desirable": None,
+        "countries": ["Remote"],
+        "remote_modality": "fully_remote",
+        "min_salary": 2500,
+        "max_salary": 3500,
+        "company": {"data": {"id": "acme", "attributes": {"name": "Acme"}}},
+    },
+    "links": {"public_url": "https://www.getonbrd.com/jobs/dev-acme"},
+}
+HIMALAYAS_API = "https://himalayas.app/jobs/api/search?q=django&country=AR&sort=recent"
+HIMALAYAS_JOB = {
+    "title": "Python Dev",
+    "companyName": "Beta",
+    "description": "<p>APIs</p>",
+    "locationRestrictions": [{"name": "Argentina"}],
+    "minSalary": 40000,
+    "maxSalary": None,
+    "currency": "USD",
+    "applicationLink": "https://himalayas.app/companies/beta/jobs/python-dev",
+    "expiryDate": 4_000_000_000,
+}
+
+
+def test_reads_get_on_board() -> None:
+    site = Site({GET_ON_BOARD_API: {"data": [GET_ON_BOARD_JOB]}})
+    [job] = search_get_on_board("django", TARGET, site)
+    assert (job.company, job.salary) == ("Acme", "USD 2,500 - 3,500 per month")
+    assert job.location == "Remote; fully remote"
+    assert "- Build APIs" in job.text
+
+
+def test_reads_himalayas_without_the_expired_jobs() -> None:
+    jobs = [HIMALAYAS_JOB, HIMALAYAS_JOB | {"title": "Old", "expiryDate": 1_000_000_000}]
+    [job] = search_himalayas("django", TARGET, Site({HIMALAYAS_API: {"jobs": jobs}}))
+    assert (job.title, job.salary) == ("Python Dev", "USD 40,000")
+    assert job.location == "Remote; Argentina"
+
+
 @pytest.fixture
 def private_dir(tmp_path: Path) -> Path:
     (tmp_path / "cv.md").write_text("Django")
@@ -243,29 +298,49 @@ def search(private_dir: Path) -> dict:
             "https://api.lever.co/v0/postings/broken?mode=json": OSError("down"),
             ASHBY_API: {"jobs": [ASHBY_JOB]},
             f"{ASHBY_API}?includeCompensation=true": {"jobs": [ASHBY_JOB]},
+            GET_ON_BOARD_API: {"data": [GET_ON_BOARD_JOB]},
+            HIMALAYAS_API: OSError("down"),
         }
     )
     links = ["https://x.com/1", "https://copy.com/9", "https://x.com/old", ASHBY_JOB["jobUrl"]]
     client = FakeClient(
-        web_answer(links, links), triage_answer(*((n, "strong") for n in range(1, 5)))
+        web_answer(links, links),
+        keywords_answer("django"),
+        triage_answer(*((n, "strong") for n in range(1, 6))),
     )
     return run(client, MODEL, 5, rounds=1, max_jobs=10, private_dir=private_dir, fetch=site)
 
 
 def test_searching_twice_adds_no_duplicates(private_dir: Path) -> None:
     first = search(private_dir)
-    assert first["saved"] == ["001", "002"]
+    assert first["saved"] == ["001", "002", "003"]
     assert first["closed"] == ["https://x.com/old"]
     assert [item["reason"] for item in first["skipped"]] == ["duplicate"]
 
     assert search(private_dir)["saved"] == []
-    assert len(json.loads((private_dir / "found" / "found.json").read_text())) == 2
+    assert len(json.loads((private_dir / "found" / "found.json").read_text())) == 3
 
 
 def test_a_broken_source_is_logged_and_the_others_finish(private_dir: Path) -> None:
     log = search(private_dir)
-    assert [error["where"] for error in log["errors"]] == ["https://jobs.lever.co/broken"]
+    failed = [error["where"] for error in log["errors"]]
+    assert failed == ["https://jobs.lever.co/broken", "Himalayas: django"]
     assert log["saved"]
+
+
+def test_the_next_search_reads_the_earlier_decisions(private_dir: Path) -> None:
+    search(private_dir)
+    decisions = private_dir / "found" / "decisions.csv"
+    decisions.write_text('job_id,decision,reason\n001,no,"Too much PHP"\n002,,\n')
+    client = FakeClient(web_answer([], []), keywords_answer(), triage_answer())
+    run(client, MODEL, 5, rounds=1, max_jobs=10, private_dir=private_dir, fetch=Site({}))
+    assert "Rejected Backend Engineer (Acme): Too much PHP" in str(client.requests[0]["messages"])
+
+
+def test_a_misspelled_decision_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "decisions.csv").write_text("job_id,decision,reason\n001,nope,\n")
+    with pytest.raises(ValueError, match="nope"):
+        read_decisions(tmp_path)
 
 
 def test_new_companies_are_remembered(private_dir: Path) -> None:
@@ -278,12 +353,28 @@ def test_the_ranking_puts_the_best_first(private_dir: Path) -> None:
     search(private_dir)
     found = private_dir / "found"
     (found / "runs").mkdir()
-    evaluation = {"requirements": [], "blockers": []}
+    main = {
+        "name": "Django",
+        "kind": "main_technology",
+        "importance": "required",
+        "posting_quote": "Django",
+        "match": "none",
+        "cv_quote": None,
+        "years_required": None,
+        "years_shown": None,
+    }
+    good = {"requirements": [main | {"match": "full", "cv_quote": "Django"}], "blockers": []}
+    bad = {"requirements": [main], "blockers": []}
     jobs = [
-        {"job_id": "001", "status": "ok", "fit": "low", "score": 0.9, "evaluation": evaluation},
-        {"job_id": "002", "status": "ok", "fit": "high", "score": 0.7, "evaluation": evaluation},
+        {"job_id": "001", "status": "ok", "evaluation": bad},
+        {"job_id": "002", "status": "ok", "evaluation": good},
     ]
     (found / "runs" / "1.json").write_text(json.dumps({"jobs": jobs}))
     assert already_evaluated(found) == {"001", "002"}
     text = write_ranking(found).read_text()
     assert text.index("AI Engineer") < text.index("Backend Engineer")
+    assert "Why not high: main technology missing: Django" in text
+
+    (found / "decisions.csv").write_text("job_id,decision,reason\n002,no,Not for me\n")
+    text = write_ranking(found).read_text()
+    assert text.index("Backend Engineer") < text.index("Already decided") < text.index("AI Eng")

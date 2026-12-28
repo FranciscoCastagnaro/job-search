@@ -13,6 +13,7 @@ class Target(BaseModel):
     location: str
     min_salary: str = ""
     exclude: list[str] = []
+    earlier_decisions: str = ""  # filled in by the program, see decisions.py
 
 
 def read_target(path: Path) -> Target:
@@ -29,4 +30,9 @@ def describe(target: Target) -> str:
         lines.append(f"Minimum salary: {target.min_salary}")
     if target.exclude:
         lines.append(f"Does not want: {'; '.join(target.exclude)}")
+    if target.earlier_decisions:
+        lines += [
+            "What they said about earlier jobs (a guide to their taste, not strict rules):",
+            target.earlier_decisions,
+        ]
     return "\n".join(lines)

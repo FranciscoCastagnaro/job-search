@@ -16,7 +16,16 @@ import anthropic
 from job_agents.evaluator.claude import PRICES, Budget, BudgetExceededError
 from job_agents.list_jobs import list_board
 from job_agents.save_jobs import PRIVATE_DIR, Job, JobNotFoundError, read_urls, to_markdown
-from job_agents.search.pages import FetchBytes, PageReader, UnreadablePageError, board_of, url_key
+from job_agents.search.decisions import describe_decisions, read_decisions
+from job_agents.search.job_sites import JOB_SITES, make_keywords
+from job_agents.search.pages import (
+    FetchBytes,
+    PageReader,
+    UnreadablePageError,
+    board_of,
+    source_name,
+    url_key,
+)
 from job_agents.search.pages import fetch_bytes as default_fetch
 from job_agents.search.target import read_target
 from job_agents.search.triage import Candidate, triage
@@ -47,6 +56,8 @@ def run(
     found_dir = private_dir / "found"
     found_dir.mkdir(exist_ok=True)
     found = read_found(found_dir / "found.json")
+    opinions = describe_decisions(found, read_decisions(found_dir))
+    target = target.model_copy(update={"earlier_decisions": opinions})
     known_keys = {entry["key"] for entry in found}
     known_jobs = {entry["fingerprint"] for entry in found}
     budget = Budget(limit)
@@ -57,6 +68,7 @@ def run(
         "limit": limit,
         "spent": 0.0,
         "queries": [],
+        "keywords": [],
         "lists": [],
         "errors": [],
         "skipped": [],
@@ -109,7 +121,32 @@ def run(
             # Replaces what the web search found: this one has the location.
             candidates[url_key(url)] = Candidate(title, location, url)
 
-    # 3. Discard by title and location.
+    # 3. Ask the job sites with an API. They return the complete job, so it is kept.
+    complete: dict[str, Job] = {}
+    try:
+        log["keywords"] = make_keywords(client, cv, target, budget)
+    except (
+        BudgetExceededError,
+        ValueError,
+        anthropic.APIConnectionError,
+        anthropic.APIStatusError,
+    ) as error:
+        report_error("keywords", error)
+    for site, search_site in JOB_SITES.items():
+        before = len(complete)
+        for keyword in log["keywords"]:
+            try:
+                jobs = search_site(keyword, target, fetch)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                report_error(f"{site}: {keyword}", error)
+                break  # The site is failing: do not insist.
+            for job in jobs:
+                complete.setdefault(url_key(job.url), job)
+        print(f"{site}: {len(complete) - before} jobs")
+    for key, job in complete.items():
+        candidates[key] = Candidate(job.title, job.location, job.url)
+
+    # 4. Discard by title and location.
     new = [candidate for key, candidate in candidates.items() if key not in known_keys]
     try:
         chosen = triage(client, cv, target, new, budget)
@@ -118,13 +155,13 @@ def run(
         chosen = []
     print(f"Jobs: {len(candidates)} found, {len(new)} new, {len(chosen)} worth reading\n")
 
-    # 4. Read each one, confirm it is open and save it.
+    # 5. Read each one, confirm it is open and save it.
     for candidate in chosen:
         if len(log["saved"]) >= max_jobs:
             log["skipped"].append({"url": candidate.url, "reason": "over the maximum per run"})
             continue
         try:
-            job = reader.read(candidate.url)
+            job = complete.get(url_key(candidate.url)) or reader.read(candidate.url)
         except JobNotFoundError:
             log["closed"].append(candidate.url)
             continue
@@ -152,6 +189,7 @@ def run(
                 "location": job.location,
                 "salary": job.salary,
                 "url": job.url,
+                "source": source_name(job.url),
                 "key": url_key(candidate.url),
                 "fingerprint": mark,
                 "confirmed_open": started.isoformat(timespec="seconds"),

@@ -46,10 +46,18 @@ def board_of(url: str) -> str | None:
     return f"https://{host}/{company}"
 
 
+def source_name(url: str) -> str:
+    host = (urlparse(url).hostname or "").removeprefix("www.")
+    return {"getonbrd.com": "Get on Board", "himalayas.app": "Himalayas"}.get(host, host)
+
+
 def url_key(url: str) -> str:
     """Return the same text for links that lead to the same job."""
     parsed = urlparse(url)
     parts = parsed.path.strip("/").split("/")
+    if source_name(url) == "Get on Board":
+        # The same job has one path for each language and category.
+        return f"getonbrd.com/{parts[-1]}".lower()
     board = board_of(url)
     if board and len(parts) > 1:
         job_id = parts[2] if parsed.hostname in GREENHOUSE_HOSTS and len(parts) > 2 else parts[1]

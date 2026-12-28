@@ -106,17 +106,18 @@ def test_reports_every_kind_of_problem() -> None:
     ("requirements", "expected"),
     [
         ([MAIN], "high"),
-        ([MAIN] + [requirement()] * 6 + [requirement("none")] * 3, "high"),  # exactly 70%
-        ([MAIN] + [requirement()] * 5 + [requirement("none")] * 4, "medium"),  # 60%
-        ([MAIN, requirement("half"), requirement("half")], "medium"),  # 67%
+        ([MAIN] + [requirement()] * 5 + [requirement("none")] * 4, "high"),  # exactly 60%
+        ([MAIN] + [requirement()] * 4 + [requirement("none")] * 5, "medium"),  # 50%
+        ([MAIN, requirement("half"), requirement("none")], "medium"),  # 50%
         ([requirement("half", "main_technology")] + [requirement()] * 9, "medium"),
         ([requirement("none", "main_technology")] + [requirement()] * 9, "low"),
-        ([MAIN, requirement("none", "main_technology")] + [requirement()] * 9, "high"),
+        ([MAIN, requirement("none", "main_technology")] + [requirement()] * 9, "medium"),
+        ([MAIN, requirement("half", "main_technology")] + [requirement()] * 9, "high"),
+        ([MAIN] + [requirement("half", "main_technology")] * 2 + [requirement()] * 9, "medium"),
         ([MAIN, years(6, 5)], "high"),
         ([MAIN, years(7, 5)], "medium"),
         ([MAIN, years(20, 0)], "medium"),
-        ([MAIN, requirement("none", "background")], "medium"),
-        ([MAIN, requirement("none", "background", importance="nice_to_have")], "high"),
+        ([MAIN, requirement("none", "background")], "high"),
         ([MAIN, requirement("none", importance="nice_to_have")], "high"),
         ([MAIN, requirement("none", "other")], "high"),
     ],

@@ -8,11 +8,11 @@ It only orders the list. The candidate sees every position and decides which one
 
 | Rating | When |
 |---|---|
-| **High** | The candidate has the main technology and at least 70% of the important requirements. |
-| **Medium** | The candidate has the main technology but less than 70% of the important requirements, or only has a technology similar to the main one (for example, Django when they ask for FastAPI). |
+| **High** | The candidate has the main technologies and at least 60% of the important requirements. |
+| **Medium** | The candidate has the main technology but less than 60% of the important requirements, or only has a technology similar to the main one (for example, Django when they ask for FastAPI). |
 | **Low** | The candidate has neither the main technology nor a similar one, or something rules them out, such as location or language. |
 
-- The **main technology** is the one the position is built around, usually named in the title or first in the requirements. If there are several, having one of them is enough.
+- The **main technology** is the one the position is built around, usually named in the title or first in the requirements. If the posting offers alternatives ("Node or Django"), having one is enough. If it needs several together ("Node, React and TypeScript"), a high requires at least 75% of them, but having one is enough to avoid a low.
 - The **important requirements** are the skills and technologies the posting asks for as required. Years, background and "nice to have" items are not counted here: see the adjustments. General qualities and ways of working that a CV rarely mentions, such as communication or writing clean code, are reported but not counted.
 - When in doubt between two ratings, choose the higher one. Missing a good position is worse than looking at a mediocre one.
 
@@ -21,7 +21,7 @@ It only orders the list. The candidate sees every position and decides which one
 - **Half matches:** a similar technology, or a skill the CV lists without showing where it was used, counts as half a requirement.
 - **Years of experience:** if the candidate is more than one year short of what the posting requires, high becomes medium. Missing years never make a position low.
 - **Nice to have:** these never change the rating. They are only reported as strengths or gaps.
-- **Background:** company type (startup or large company), industry and experience leading teams only count if the posting mentions them. If one is required and the candidate lacks it, high becomes medium, never low. If it is only preferred, it is reported but does not change the rating.
+- **Background:** company type (startup or large company), industry and experience leading teams only count if the posting mentions them. They are reported as strengths or gaps, but never change the rating: a missing background rarely makes applying pointless.
 
 ## Evidence
 
