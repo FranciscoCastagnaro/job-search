@@ -1,4 +1,4 @@
-# Job search
+# Finding a Job is a Job
 
 [![CI](https://github.com/FranciscoCastagnaro/job-search/actions/workflows/ci.yml/badge.svg)](https://github.com/FranciscoCastagnaro/job-search/actions/workflows/ci.yml)
 
@@ -6,7 +6,7 @@
 
 ![The Today page: the next interview, a calendar and what to do now](docs/images/today.png)
 
-Looking for a job is a job: the same searches every day, hundreds of postings that do not fit, and a spreadsheet to remember who never answered. I built this to do the boring part for me, and I use it for my own search.
+The name is only half a joke. It is the same searches every day, hundreds of postings that do not fit, and a spreadsheet to remember who never answered. I built this to do the boring part for me, and I use it for my own search.
 
 ## Watch the agents work
 

@@ -9,7 +9,7 @@ import { AddJob } from "../_components/add-job";
 import { Board } from "../_components/board";
 import type { Card } from "../_components/stages";
 
-export const metadata: Metadata = { title: "Applications · Job search" };
+export const metadata: Metadata = { title: "Applications" };
 
 export default async function ApplicationsPage() {
   await requireProfile();

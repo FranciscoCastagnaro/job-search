@@ -7,13 +7,13 @@ import {
   useState,
   type MouseEvent,
   type RefObject,
-  type TouchEvent,
 } from "react";
 
 import type { Summary } from "@/lib/evaluation";
 import { blackButton, chip, lineButton, link } from "@/lib/styles";
 
 import { decide } from "../actions";
+import { useSwipe } from "./use-swipe";
 import { Problem } from "./problem";
 
 export type Story = Summary & {
@@ -28,11 +28,12 @@ export type Story = Summary & {
   fit: string;
   percent: number | null;
   concerns: string[];
+  /** Only for a low fit: the reason, always in sight. */
+  ruledOutBy: string | null;
 };
 
 const COLORS = ["bg-lime", "bg-sky", "bg-peach", "bg-lilac", "bg-sage"];
 const REASONS = ["Not my stack", "Too senior", "Low pay", "Wrong location", "Not interesting"];
-const MIN_SWIPE = 50;
 const MAX_BARS = 40;
 
 /** New jobs one at a time, like stories. Moving never decides: only the buttons do. */
@@ -44,7 +45,6 @@ export function Stories({ stories }: { stories: Story[] }) {
   const story = stories[index];
   const heading = useRef<HTMLHeadingElement>(null);
   const previousId = useRef(story.id);
-  const touch = useRef<{ x: number; y: number } | null>(null);
 
   function goTo(next: number) {
     if (next >= 0 && next < stories.length) {
@@ -72,37 +72,30 @@ export function Stories({ stories }: { stories: Story[] }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  function onTouchEnd(event: TouchEvent) {
-    if (!touch.current) return;
-    const x = event.changedTouches[0].clientX - touch.current.x;
-    const y = event.changedTouches[0].clientY - touch.current.y;
-    touch.current = null;
-    // Mostly sideways: otherwise the person was scrolling the page.
-    if (Math.abs(x) > MIN_SWIPE && Math.abs(x) > Math.abs(y) * 1.5) {
-      goTo(x < 0 ? index + 1 : index - 1);
-    }
-  }
+  const swipe = useSwipe({
+    canGo: (step) => index + step >= 0 && index + step < stories.length,
+    onSwipe: (step) => goTo(index + step),
+  });
 
   return (
     <section
       aria-label="New jobs"
-      className="mx-auto mt-6 grid max-w-5xl items-center justify-center gap-6 sm:mt-8 lg:grid-cols-[1fr_30rem_1fr]"
+      className="-mx-5 mt-6 grid grid-cols-[minmax(0,30rem)] items-center justify-center gap-6 overflow-x-clip px-5 sm:mt-8 lg:mx-auto lg:max-w-5xl lg:px-0 lg:grid-cols-[1fr_30rem_1fr]"
     >
       <Neighbour story={stories[index - 1]} label="Previous" onClick={() => goTo(index - 1)} />
       <article
-        onTouchStart={(event) => {
-          touch.current = {
-            x: event.touches[0].clientX,
-            y: event.touches[0].clientY,
-          };
-        }}
-        onTouchEnd={onTouchEnd}
-        className={`flex min-h-[34rem] w-full max-w-[30rem] flex-col p-5 sm:p-7 ${colorOf(story)}`}
+        {...swipe}
+        // Always the same size, so the buttons stay in their place from one job to the next.
+        // pan-y: the browser scrolls up and down, and leaves the sideways movement to us.
+        className={`flex h-[clamp(27rem,calc(100dvh-13rem),40rem)] w-full max-w-[30rem] touch-pan-y flex-col p-5 sm:p-7 ${colorOf(story)}`}
       >
         <Progress index={index} total={stories.length} />
         <div className="mt-2 flex items-center justify-between text-sm">
           <p className="tabular-nums">
             {index + 1} of {stories.length}
+            {stories.length > 1 && (
+              <span className="hidden pointer-coarse:inline">, swipe to move</span>
+            )}
           </p>
           <div className="flex gap-1 lg:hidden">
             <Arrow label="Previous job" isOff={index === 0} onClick={() => goTo(index - 1)}>
@@ -225,26 +218,62 @@ function StoryBody({ story, heading, animation }: StoryBodyProps) {
   const [isRejecting, setIsRejecting] = useState(false);
 
   return (
-    <div className={`flex flex-1 flex-col ${animation}`}>
-      <p className="mt-6">
-        {story.percent !== null && (
-          <span className="mr-2 font-serif text-5xl leading-none">{story.percent}%</span>
-        )}
-        {story.fit}
-      </p>
-      <h2
-        ref={heading}
-        tabIndex={-1}
-        className="mt-4 text-4xl leading-[1.05] outline-none sm:text-5xl"
+    <div className={`flex min-h-0 flex-1 flex-col ${animation}`}>
+      <div
+        // With the reasons open there is no link here, so the keyboard needs a way to scroll it.
+        tabIndex={isRejecting ? 0 : undefined}
+        className="-mx-1 min-h-0 flex-1 touch-pan-y overflow-y-auto px-1"
       >
-        {story.title}
-      </h2>
-      <p className="mt-3 text-lg first-letter:uppercase">{story.company}</p>
+        {!isRejecting && (
+          <p className="mt-4">
+            {story.percent !== null && (
+              <span className="mr-2 font-serif text-5xl leading-none">{story.percent}%</span>
+            )}
+            {story.ruledOutBy ? (
+              <>
+                <span className="font-serif text-5xl leading-none">{story.fit}</span>
+                <span className="mt-2 block first-letter:uppercase">{story.ruledOutBy}</span>
+              </>
+            ) : (
+              story.fit
+            )}
+          </p>
+        )}
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className={`mt-4 leading-[1.05] outline-none sm:text-5xl ${isRejecting ? "text-2xl" : "text-4xl"}`}
+        >
+          {story.title}
+        </h2>
+        <p className="mt-3 text-lg first-letter:uppercase">{story.company}</p>
+        {!isRejecting && (
+          <>
+            <p className="line-clamp-2">{story.location}</p>
+            <p>{story.salary}</p>
+            <details className="mt-5 border-t border-black/30">
+              <summary className="cursor-pointer py-3">Why {story.fit.toLowerCase()}?</summary>
+              <Points title="You have" items={story.strengths} />
+              <Points title="You are missing" items={story.gaps} />
+              <Points title="What lowers it" items={story.concerns} />
+            </details>
+            {/* The database only accepts links that start with https. */}
+            <a
+              href={story.url}
+              target="_blank"
+              rel="noreferrer"
+              className={`mt-3 inline-block py-2 ${link}`}
+            >
+              Read the full posting on {story.source}
+            </a>
+          </>
+        )}
+      </div>
 
       {/* The keys keep React from reusing a button: "Not for me" would become "Discard" in the
           middle of the click, and send the form. */}
       {isRejecting ? (
-        <form key="reason" action={action} className="mt-auto pt-6">
+        <form key="reason" action={action} className="pt-4">
           <input type="hidden" name="jobId" value={story.id} />
           <input type="hidden" name="decision" value="rejected" />
           <label>
@@ -294,42 +323,28 @@ function StoryBody({ story, heading, animation }: StoryBodyProps) {
           <Problem text={state?.error} />
         </form>
       ) : (
-        <div key="choices" className="flex flex-1 flex-col">
-          <p className="line-clamp-2">{story.location}</p>
-          <p>{story.salary}</p>
-          <details className="mt-5 border-t border-black/30">
-            <summary className="cursor-pointer py-3">Why {story.fit.toLowerCase()}?</summary>
-            <Points title="You have" items={story.strengths} />
-            <Points title="You are missing" items={story.gaps} />
-            <Points title="What lowers it" items={story.concerns} />
-          </details>
-          {/* The database only accepts links that start with https. */}
-          <a href={story.url} target="_blank" rel="noreferrer" className={`w-fit py-2 ${link}`}>
-            Read the full posting on {story.source}
-          </a>
-          <form action={action} className="mt-auto pt-6">
-            <input type="hidden" name="jobId" value={story.id} />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setIsRejecting(true)}
-                className={`flex-1 ${lineButton}`}
-              >
-                Not for me
-              </button>
-              <button
-                name="decision"
-                value="liked"
-                disabled={isPending}
-                onClick={ignoreDoubleClick}
-                className={`flex-1 ${blackButton}`}
-              >
-                {isPending ? "Saving…" : "I like it"}
-              </button>
-            </div>
-            <Problem text={state?.error} />
-          </form>
-        </div>
+        <form key="choices" action={action} className="pt-4">
+          <input type="hidden" name="jobId" value={story.id} />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setIsRejecting(true)}
+              className={`flex-1 ${lineButton}`}
+            >
+              Not for me
+            </button>
+            <button
+              name="decision"
+              value="liked"
+              disabled={isPending}
+              onClick={ignoreDoubleClick}
+              className={`flex-1 ${blackButton}`}
+            >
+              {isPending ? "Saving…" : "I like it"}
+            </button>
+          </div>
+          <Problem text={state?.error} />
+        </form>
       )}
     </div>
   );

@@ -12,7 +12,7 @@ import { AutoRefresh } from "./auto-refresh";
 import { Elapsed } from "./elapsed";
 import { StartSearch, StopSearch } from "./search-controls";
 
-export const metadata: Metadata = { title: "Search · Job search" };
+export const metadata: Metadata = { title: "Search" };
 
 /** The parts of a search, with the names that the worker uses. */
 const STAGES = [
@@ -253,14 +253,14 @@ function Evaluator({ run, log, jobs }: EvaluatorProps) {
                 {line.kind === "job" && job?.score != null ? (
                   <span className="flex items-baseline gap-4">
                     <span className="w-14 shrink-0 font-serif text-2xl">
-                      {Math.round(job.score * 100)}%
+                      {job.fit === "low" ? "Low" : `${Math.round(job.score * 100)}%`}
                     </span>
                     <span>
                       <a href={job.url!} target="_blank" rel="noreferrer" className={link}>
                         {job.title}
                       </a>
                       <span className="block text-sm">
-                        {companyOf(job)}, {job.fit} fit
+                        {companyOf(job)}, {job.fit === "low" ? job.reasons?.[0] : `${job.fit} fit`}
                       </span>
                     </span>
                   </span>

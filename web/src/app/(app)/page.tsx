@@ -11,11 +11,12 @@ import { AddStep } from "./_components/add-step";
 import { Calendar } from "./_components/calendar";
 import { DaysLeft } from "./_components/days-left";
 import { EventTime } from "./_components/event-time";
+import { PhraseOfTheDay } from "./_components/phrase-of-the-day";
 import { isMoving } from "./_components/stages";
 import { Task } from "./_components/task";
 import { WaitingTasks } from "./_components/waiting-tasks";
 
-export const metadata: Metadata = { title: "Today · Job search" };
+export const metadata: Metadata = { title: "Today" };
 
 export default async function TodayPage() {
   await requireProfile();
@@ -45,6 +46,7 @@ export default async function TodayPage() {
 
   return (
     <>
+      <PhraseOfTheDay />
       <section className="grid items-start gap-10 bg-lime p-5 sm:p-8 xl:grid-cols-[1fr_38rem]">
         <div>
           <h1 className="max-w-[14ch] text-5xl leading-none sm:text-7xl">

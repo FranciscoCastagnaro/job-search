@@ -11,7 +11,7 @@ import { JobRow } from "../_components/job-row";
 import { RestoreForm } from "../_components/restore-form";
 import { Stories, type Story } from "../_components/stories";
 
-export const metadata: Metadata = { title: "New jobs · Job search" };
+export const metadata: Metadata = { title: "New jobs" };
 
 const FIT = { high: "High fit", medium: "Medium fit", low: "Low fit" };
 
@@ -23,7 +23,9 @@ export default async function NewJobsPage() {
     <>
       <div className="mx-auto max-w-xl text-center">
         <h1 className="text-4xl leading-none sm:text-5xl">New jobs</h1>
-        <p className="mt-2">Found for you, best fit first. Say which ones you like.</p>
+        <p className="mt-2 hidden sm:block">
+          Found for you, best fit first. Say which ones you like.
+        </p>
       </div>
       {toReview.length > 0 ? (
         <Stories stories={toReview.map(toStory)} />
@@ -67,7 +69,9 @@ function toStory(job: Job): Story {
     url: job.url!,
     source: job.source || hostOf(job.url!),
     fit: job.fit ? FIT[job.fit] : "Not evaluated yet",
-    percent: job.score === null ? null : Math.round(job.score * 100),
+    // Something rules a low fit out, such as the country. "100%" of the rest would only confuse.
+    percent: job.score === null || job.fit === "low" ? null : Math.round(job.score * 100),
+    ruledOutBy: job.fit === "low" ? (job.reasons?.[0] ?? null) : null,
     concerns: job.fit === "high" ? [] : (job.reasons ?? []),
   };
 }

@@ -5,7 +5,7 @@ import { getProfile } from "@/lib/profile";
 
 import { ProfileForm } from "./profile-form";
 
-export const metadata: Metadata = { title: "My profile · Job search" };
+export const metadata: Metadata = { title: "My profile" };
 
 export default async function ProfilePage() {
   const profile = await getProfile();
