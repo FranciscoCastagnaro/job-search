@@ -28,8 +28,6 @@ export type Story = Summary & {
   fit: string;
   percent: number | null;
   concerns: string[];
-  /** Only for a low fit: the reason, always in sight. */
-  ruledOutBy: string | null;
 };
 
 const COLORS = ["bg-lime", "bg-sky", "bg-peach", "bg-lilac", "bg-sage"];
@@ -229,14 +227,7 @@ function StoryBody({ story, heading, animation }: StoryBodyProps) {
             {story.percent !== null && (
               <span className="mr-2 font-serif text-5xl leading-none">{story.percent}%</span>
             )}
-            {story.ruledOutBy ? (
-              <>
-                <span className="font-serif text-5xl leading-none">{story.fit}</span>
-                <span className="mt-2 block first-letter:uppercase">{story.ruledOutBy}</span>
-              </>
-            ) : (
-              story.fit
-            )}
+            {story.fit}
           </p>
         )}
         <h2

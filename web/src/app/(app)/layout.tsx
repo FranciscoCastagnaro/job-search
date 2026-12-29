@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-import { APP_NAME } from "@/lib/app-name";
 import { logout } from "@/app/login/actions";
+import { Logo } from "@/app/logo";
 import { requireUser } from "@/lib/auth";
 import { getJobs } from "@/lib/jobs";
 import { getProfile } from "@/lib/profile";
@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <header className="sticky top-0 z-10 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 px-5 sm:gap-x-8 pt-2 sm:py-3">
           <Link href="/" className="font-serif text-xl whitespace-nowrap sm:text-2xl">
-            {APP_NAME}
+            <Logo />
           </Link>
           <div className="flex items-center gap-3 sm:order-3 sm:-ml-3 sm:gap-5">
             {profile && <NavLink href="/profile" label="My profile" />}

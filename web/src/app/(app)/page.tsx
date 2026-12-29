@@ -6,8 +6,6 @@ import { companyOf, getJobs, getNextSteps } from "@/lib/jobs";
 import { requireProfile } from "@/lib/profile";
 import { blackButton, lineButton, link } from "@/lib/styles";
 
-import { AddJob } from "./_components/add-job";
-import { AddStep } from "./_components/add-step";
 import { Calendar } from "./_components/calendar";
 import { DaysLeft } from "./_components/days-left";
 import { EventTime } from "./_components/event-time";
@@ -36,11 +34,6 @@ export default async function TodayPage() {
   const next = steps.find((step) => !step.is_past);
   const companies = new Map(applications.map((job) => [job.application_id, companyOf(job)]));
   const nextCompany = next && companies.get(next.application_id);
-  const open = moving.map((job) => ({
-    id: job.application_id!,
-    name: `${job.title}, ${companyOf(job)}`,
-    status: job.status!,
-  }));
   const isEmpty = applications.length === 0 && toReview.length === 0;
   const isDone = steps.length === 0 && toReview.length === 0 && toApply === 0;
 
@@ -89,19 +82,20 @@ export default async function TodayPage() {
           ) : (
             <p className="mt-5 text-lg">
               {isEmpty
-                ? "Add a job you found or already applied to. The jobs of the search will appear here too."
+                ? "Search for new jobs, or add one you already applied to in Applications."
                 : "The next steps of your tests, interviews and offers will appear here."}
             </p>
           )}
-          <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
-            {next?.url && (
-              <a href={next.url} target="_blank" rel="noreferrer" className={blackButton}>
-                Open {hostOf(next.url)}
-              </a>
-            )}
-            <AddJob className={next?.url ? lineButton : blackButton} />
-            {open.length > 0 && <AddStep applications={open} className={`min-h-11 ${link}`} />}
-          </div>
+          {next?.url && (
+            <a href={next.url} target="_blank" rel="noreferrer" className={`mt-7 ${blackButton}`}>
+              Open {hostOf(next.url)}
+            </a>
+          )}
+          {isEmpty && (
+            <Link href="/search" className={`mt-7 ${blackButton}`}>
+              Find new jobs
+            </Link>
+          )}
         </div>
         <Calendar
           steps={steps.map((step) => ({

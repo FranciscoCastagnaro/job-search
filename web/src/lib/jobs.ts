@@ -25,11 +25,16 @@ export const getJobs = cache(async () => {
   if (error) {
     throw new Error(`Could not read your jobs: ${error.message}`);
   }
+  // A low fit is not possible for this person: another country, or a technology they do not know.
+  // It stays in the database, so the next search does not find it and pay for it again.
+  const possible = data.filter((job) => job.fit !== "low");
   return {
+    // For the log of the agents, which also says what was left out and why.
+    all: data,
     // A closed posting is hidden, unless there is an application in progress.
-    toReview: data.filter((job) => job.decision === "pending" && job.is_open),
+    toReview: possible.filter((job) => job.decision === "pending" && job.is_open),
     applications: data.filter((job) => job.status !== null),
-    discarded: data.filter((job) => job.decision === "rejected" && job.status === null),
+    discarded: possible.filter((job) => job.decision === "rejected" && job.status === null),
   };
 });
 

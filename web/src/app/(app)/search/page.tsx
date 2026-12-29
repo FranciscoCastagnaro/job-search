@@ -37,9 +37,7 @@ export default async function SearchPage() {
   const latest = runs[0];
   const isWorking = isActive(latest);
   const log = latest ? await getLog(latest.id) : [];
-  const jobsById = new Map(
-    [...jobs.toReview, ...jobs.applications, ...jobs.discarded].map((job) => [job.job_id, job]),
-  );
+  const jobsById = new Map(jobs.all.map((job) => [job.job_id, job]));
 
   return (
     <>

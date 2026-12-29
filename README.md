@@ -54,7 +54,7 @@ It answers one question: **is this job worth a look?** Claude finds what the job
 - **No quote, no claim.** Each requirement must quote the job, and each match must quote your CV. The program checks that the words are really there, and rejects the answer if they are not.
 - **When in doubt, it rounds up.** Missing a good job is worse than looking at an average one.
 
-The rating only orders the list: you see every job, and you decide. The complete rules are in [docs/rating-rules.md](docs/rating-rules.md).
+Low jobs never reach your list. The page of the agents still says which ones were left out and why. The rest are ordered by the rating, and you decide. The complete rules are in [docs/rating-rules.md](docs/rating-rules.md).
 
 ## Follow your applications
 

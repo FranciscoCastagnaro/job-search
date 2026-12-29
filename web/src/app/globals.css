@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/libre-caslon-condensed";
+@import "@fontsource-variable/libre-caslon-condensed/wght-italic.css";
 @import "@fontsource-variable/geist";
 
 @theme {

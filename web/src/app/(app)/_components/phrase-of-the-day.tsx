@@ -30,8 +30,11 @@ const PHRASES = [
 export function PhraseOfTheDay() {
   const today = useToday();
   return (
-    <p className="mb-5 min-h-8 font-serif text-2xl">
-      {today && PHRASES[daysBetween("2026-01-01", today) % PHRASES.length]}
-    </p>
+    <figure className="mb-7 font-serif">
+      <figcaption className="text-lg text-quiet italic">Quote of the day</figcaption>
+      <blockquote className="mt-1 min-h-8 text-2xl">
+        {today && `“${PHRASES[daysBetween("2026-01-01", today) % PHRASES.length]}”`}
+      </blockquote>
+    </figure>
   );
 }

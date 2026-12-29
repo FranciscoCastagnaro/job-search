@@ -69,9 +69,7 @@ function toStory(job: Job): Story {
     url: job.url!,
     source: job.source || hostOf(job.url!),
     fit: job.fit ? FIT[job.fit] : "Not evaluated yet",
-    // Something rules a low fit out, such as the country. "100%" of the rest would only confuse.
-    percent: job.score === null || job.fit === "low" ? null : Math.round(job.score * 100),
-    ruledOutBy: job.fit === "low" ? (job.reasons?.[0] ?? null) : null,
+    percent: job.score === null ? null : Math.round(job.score * 100),
     concerns: job.fit === "high" ? [] : (job.reasons ?? []),
   };
 }
