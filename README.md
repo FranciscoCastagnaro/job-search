@@ -12,13 +12,49 @@ Looking for a job is a job: the same searches every day, hundreds of postings th
 
 ![The search agent and the evaluator working live](docs/images/agents.gif)
 
-1. **The search agent** reads your CV and the work you want. It searches the web, the pages of companies that are hiring and job sites. It keeps only jobs that it could read and that do not say they are closed.
-2. **The evaluator** compares each job with your CV: what they ask for, what you have, and what is missing.
-3. **You decide.** Say "I like it" or "Not for me", and why. The next search learns from your reasons.
-
 Everything is live: each search, each job and each cent. You choose the most it can spend, and you can stop it at any moment.
 
 *This recording uses invented jobs and is faster than real life. A real search takes some minutes and cost me about 2 USD for 30 jobs.*
+
+## The two agents
+
+### Search agent
+
+It looks for jobs that you could get **and** would want. It reads your CV, the work you want, where you can work, your minimum salary and what you do not want.
+
+**Where it looks**
+
+- **The web, from four angles:** every title this work can have, the technologies and tasks without titles, local sites in the language of your country, and pages of companies that are hiring.
+- **Company pages:** when it finds a company that publishes its jobs on Ashby, Greenhouse or Lever, it remembers it and checks its openings in every search.
+- **Job sites:** Get on Board and Himalayas, through their public APIs.
+
+**What it keeps**
+
+1. It leaves out the titles and locations that clearly do not fit: another profession, a very different level, or a place that excludes you. If there is a doubt, the job stays.
+2. It reads each job in full. If the page is closed, expired or cannot be read, the job does not enter.
+3. It removes repeated jobs, even when a recruiter publishes the same one with another link.
+
+It also learns: your last 40 decisions, with your reasons, are part of the next search.
+
+### Evaluator
+
+It answers one question: **is this job worth a look?** Claude finds what the job asks for and matches it with your CV. Then normal Python code calculates the rating, so the same answer always gives the same result.
+
+| Rating | When |
+|---|---|
+| **High** | You have the main technologies and at least 60% of the important requirements |
+| **Medium** | You have a main technology, or a similar one, but something important is missing |
+| **Low** | You have no main technology or similar one, or something rules you out, such as the location or the language |
+
+**What it considers**
+
+- **Similar counts as half.** Knowing Django when they ask for FastAPI is half a match, not zero.
+- **Years are flexible.** One year less than they ask changes nothing. More than that lowers a high to medium, never to low.
+- **"Nice to have" never lowers the rating.**
+- **No quote, no claim.** Each requirement must quote the job, and each match must quote your CV. The program checks that the words are really there, and rejects the answer if they are not.
+- **When in doubt, it rounds up.** Missing a good job is worse than looking at an average one.
+
+The rating only orders the list: you see every job, and you decide. The complete rules are in [docs/rating-rules.md](docs/rating-rules.md).
 
 ## Follow your applications
 
@@ -28,31 +64,11 @@ Everything is live: each search, each job and each cent. You choose the most it 
 
 Drag a card to **Interview** and the app asks when it is. After 14 days of silence, it tells you that they probably will not answer.
 
-## How it works
+## Careful with your money and your data
 
-```mermaid
-flowchart LR
-    you([You]) --> web["Web app<br/>Next.js"]
-    web -- "1. asks for a search" --> db[("Postgres<br/>Supabase")]
-    worker["Worker<br/>Python"] -- "2. takes it" --> db
-    worker --> search["Search agent"]
-    worker --> evaluator["Evaluator"]
-    search --> sources["The web, company pages<br/>and job sites"]
-    search --> claude["Claude API"]
-    evaluator --> claude
-    worker -- "3. writes each step" --> db
-    db -- "4. shows it live" --> web
-```
-
-The web app never runs the agents. It leaves a request in the database, and a worker does it. A search takes minutes, so it must not depend on an open browser tab or on a server that stops slow requests.
-
-### Decisions I care about
-
-- **Claude reads, code decides.** Claude finds the requirements and matches them with the CV. The rating is calculated by normal Python code, with [written rules](docs/rating-rules.md), so the same answer always gives the same rating.
-- **No quote, no claim.** Every strength must quote the CV and every requirement must quote the posting. The program looks for the exact words, and rejects the answer if they are not there.
-- **The limit is checked before spending.** Before each call, the agents calculate the worst possible cost. If it could go over the limit, they stop.
-- **Each person sees only their data.** Row Level Security in Postgres, with tests where one user attacks another.
-- **The API key stays with the worker.** It never reaches the web app or the browser.
+- **A real spending limit.** Before each call to Claude, the agents estimate the most it could cost, on the high side. If that goes over your limit, they do not make it.
+- **Each person sees only their data.** Postgres itself enforces it, with tests where one user attacks another.
+- **The API key never reaches the web app or the browser.** Only the worker, a separate Python program, has it.
 - **It respects the sites.** No LinkedIn scraping, no automatic applications, and it obeys `robots.txt`.
 
 ## Run it on your computer
@@ -78,7 +94,7 @@ npm run dev
 
 **3. Create your user.** There is no public sign-up. Open [Studio](http://127.0.0.1:54323), go to **Authentication > Users > Add user**, and log in at [localhost:3000](http://localhost:3000).
 
-**4. Start the worker**, to run searches. It needs a key of the [Claude API](https://platform.claude.com), and each search costs money.
+**4. Start the worker**, the program that runs the agents when you press **New search**. It needs a key of the [Claude API](https://platform.claude.com), and each search costs money.
 
 ```bash
 cd agents
