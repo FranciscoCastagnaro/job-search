@@ -30,6 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"],
-  "allowedDevOrigins": ["192.168.4.14"],
+  "exclude": ["node_modules"]
 }
