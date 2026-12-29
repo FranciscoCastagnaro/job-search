@@ -7,6 +7,7 @@ import { getJobs } from "@/lib/jobs";
 import { getProfile } from "@/lib/profile";
 import { getRuns, isActive } from "@/lib/runs";
 
+import { LookingIcon } from "./_components/looking-icon";
 import { NavLink } from "./_components/nav-link";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -17,8 +18,15 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <>
       <header className="sticky top-0 z-10 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 px-5 sm:gap-x-8 pt-2 sm:py-3">
-          <Link href="/" className="font-serif text-xl whitespace-nowrap sm:text-2xl">
-            <Logo />
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 font-serif text-xl whitespace-nowrap sm:text-2xl"
+          >
+            {/* On a phone there is no space for it next to My profile and Log out. */}
+            <LookingIcon className="hidden size-7 sm:block" />
+            <span>
+              <Logo />
+            </span>
           </Link>
           <div className="flex items-center gap-3 sm:order-3 sm:-ml-3 sm:gap-5">
             {profile && <NavLink href="/profile" label="My profile" />}
