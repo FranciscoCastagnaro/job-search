@@ -4,12 +4,13 @@ import { logout } from "@/app/login/actions";
 import { requireUser } from "@/lib/auth";
 import { getJobs } from "@/lib/jobs";
 import { getProfile } from "@/lib/profile";
+import { getRuns, isActive } from "@/lib/runs";
 
 import { NavLink } from "./_components/nav-link";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
-  const [{ toReview }, profile] = await Promise.all([getJobs(), getProfile()]);
+  const [{ toReview }, profile, runs] = await Promise.all([getJobs(), getProfile(), getRuns()]);
 
   return (
     <>
@@ -35,6 +36,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               <NavLink href="/" label="Today" />
               <NavLink href="/applications" label="Applications" />
               <NavLink href="/jobs" label="New jobs" count={toReview.length} />
+              <NavLink href="/search" label="Search" isWorking={isActive(runs[0])} />
             </nav>
           )}
         </div>

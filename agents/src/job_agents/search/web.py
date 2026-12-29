@@ -1,6 +1,7 @@
 """Ask Claude to search the web. Claude decides what to search for next."""
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -76,7 +77,9 @@ def search_round(
     angle: str,
     earlier_queries: list[str],
     budget: Budget,
+    on_query: Callable[[str], None] = lambda query: None,
 ) -> Round:
+    """Search from one angle. on_query receives each search when Claude writes it."""
     result = Round()
     question = f"<cv>\n{cv}\n</cv>\n\n<target>\n{describe(target)}\n</target>\n\nAngle: {angle}"
     if earlier_queries:
@@ -86,35 +89,52 @@ def search_round(
     seen_urls: set[str] = set()
 
     for _ in range(MAX_PAUSES + 1):
-        budget.check(
+        worst_case = (
             price(model, EXPECTED_INPUT_TOKENS, MAX_OUTPUT_TOKENS)
             + SEARCHES_PER_ROUND * SEARCH_PRICE
         )
-        response = client.messages.create(
-            model=model,
-            max_tokens=MAX_OUTPUT_TOKENS,
-            system=SYSTEM,
-            messages=messages,
-            tools=[
-                {
-                    "type": "web_search_20250305",
-                    "name": "web_search",
-                    "max_uses": SEARCHES_PER_ROUND,
-                    "blocked_domains": BLOCKED_SITES,
-                    "user_location": {"type": "approximate", "country": target.country},
-                }
-            ],
-            output_config={
-                "format": {"type": "json_schema", "schema": transform_schema(FoundLinks)}
-            },
-        )
+        budget.check(worst_case)
+        has_started = False
+        try:
+            with client.messages.stream(
+                model=model,
+                max_tokens=MAX_OUTPUT_TOKENS,
+                system=SYSTEM,
+                messages=messages,
+                tools=[
+                    {
+                        "type": "web_search_20250305",
+                        "name": "web_search",
+                        "max_uses": SEARCHES_PER_ROUND,
+                        "blocked_domains": BLOCKED_SITES,
+                        "user_location": {"type": "approximate", "country": target.country},
+                    }
+                ],
+                output_config={
+                    "format": {"type": "json_schema", "schema": transform_schema(FoundLinks)}
+                },
+            ) as stream:
+                for event in stream:
+                    has_started = True
+                    if (
+                        event.type == "content_block_stop"
+                        and event.content_block.type == "server_tool_use"
+                    ):
+                        query = str(event.content_block.input.get("query", ""))
+                        result.queries.append(query)
+                        on_query(query)
+                response = stream.get_final_message()
+        except BaseException as error:
+            # Interrupted in the middle, so the real cost is unknown: the worst case is counted.
+            # If the API rejected it before starting, there is nothing to pay.
+            if has_started or not isinstance(error, anthropic.APIStatusError):
+                budget.spent += worst_case
+            raise
         cost = round_cost(model, response.usage)
         budget.spent += cost
         result.cost += cost
         for block in response.content:
-            if block.type == "server_tool_use":
-                result.queries.append(str(block.input.get("query", "")))
-            elif block.type == "web_search_tool_result" and isinstance(block.content, list):
+            if block.type == "web_search_tool_result" and isinstance(block.content, list):
                 seen_urls |= {item.url for item in block.content}
         if response.stop_reason != "pause_turn":
             break

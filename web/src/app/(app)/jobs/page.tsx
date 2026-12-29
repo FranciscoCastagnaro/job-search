@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { summarize } from "@/lib/evaluation";
+import { hostOf } from "@/lib/job-link";
 import { companyOf, getJobs, type Job } from "@/lib/jobs";
 import { requireProfile } from "@/lib/profile";
 import { blackButton } from "@/lib/styles";
@@ -64,6 +65,7 @@ function toStory(job: Job): Story {
     location: job.location ?? "",
     salary: job.salary || "Salary not published",
     url: job.url!,
+    source: job.source || hostOf(job.url!),
     fit: job.fit ? FIT[job.fit] : "Not evaluated yet",
     percent: job.score === null ? null : Math.round(job.score * 100),
     concerns: job.fit === "high" ? [] : (job.reasons ?? []),

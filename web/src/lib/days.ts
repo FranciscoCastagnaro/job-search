@@ -19,6 +19,12 @@ export function useToday(): string | null {
   );
 }
 
+/** How many days ago a day was, in words. */
+export function daysAgo(today: string, day: string): string {
+  const days = daysBetween(day, today);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+}
+
 /** Whole days between two days. In UTC every day has 24 hours, so summer time adds nothing. */
 export function daysBetween(from: string, to: string): number {
   return (Date.parse(to) - Date.parse(from)) / 86_400_000;

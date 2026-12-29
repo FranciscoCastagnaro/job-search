@@ -9,6 +9,7 @@ from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from job_agents.evaluator.claude import Budget, price
+from job_agents.progress import Progress
 from job_agents.search.target import Target, describe
 
 MODEL = "claude-haiku-5-5"
@@ -52,12 +53,15 @@ def triage(
     target: Target,
     candidates: list[Candidate],
     budget: Budget,
+    progress: Progress | None = None,
 ) -> list[Candidate]:
     """Return the jobs worth reading, the strong ones first."""
     chosen: dict[str, list[Candidate]] = {"strong": [], "maybe": []}
     for start in range(0, len(candidates), BATCH):
         batch = candidates[start : start + BATCH]
-        for candidate, interest in _triage_batch(client, cv, target, batch, budget):
+        for candidate, interest in _triage_batch(
+            client, cv, target, batch, budget, progress or Progress()
+        ):
             chosen[interest].append(candidate)
     return chosen["strong"] + chosen["maybe"]
 
@@ -68,6 +72,7 @@ def _triage_batch(
     target: Target,
     batch: list[Candidate],
     budget: Budget,
+    progress: Progress,
 ) -> list[tuple[Candidate, str]]:
     listed = "\n".join(
         f"{number}. {job.title} | {job.location or 'unknown location'}"
@@ -92,7 +97,9 @@ def _triage_batch(
         choices = Choices.model_validate(json.loads(text)).choices
     except (ValueError, ValidationError) as error:
         # Losing jobs without saying so would be worse than reading too many.
-        print(f"The filter failed ({type(error).__name__}): {len(batch)} jobs were not filtered")
+        progress.problem(
+            f"The filter failed ({type(error).__name__}): {len(batch)} jobs were not filtered"
+        )
         return [(candidate, "maybe") for candidate in batch]
     numbers = {choice.number: choice.interest for choice in choices}
     return [

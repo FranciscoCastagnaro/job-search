@@ -6,6 +6,7 @@ Google asks for it. Reading that block works on sites this program has never see
 
 import ipaddress
 import json
+import re
 from collections.abc import Callable
 from datetime import date
 from html.parser import HTMLParser
@@ -65,6 +66,11 @@ def url_key(url: str) -> str:
     query = [(key, value) for key, value in parse_qsl(parsed.query) if not is_tracking(key)]
     host = (parsed.hostname or "").removeprefix("www.")
     return f"{host}/{'/'.join(parts)}?{urlencode(sorted(query))}".rstrip("?").lower()
+
+
+def words(text: str) -> str:
+    """The words of a text, to compare it with another one."""
+    return " ".join(re.findall(r"\w+", text.lower()))
 
 
 def is_tracking(key: str) -> bool:

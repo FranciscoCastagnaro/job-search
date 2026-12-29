@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 
+import { dayOf } from "@/lib/days";
 import { blackButton, input, select } from "@/lib/styles";
 
 import { addJob } from "../actions";
@@ -27,6 +28,7 @@ function JobForm({ onSaved }: { onSaved: () => void }) {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    form.set("today", dayOf(new Date()));
     startTransition(async () => {
       const result = await addJob(form).catch(() => NO_CONNECTION);
       if ("error" in result) {

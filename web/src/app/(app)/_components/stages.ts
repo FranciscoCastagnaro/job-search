@@ -12,16 +12,26 @@ export const STAGES = [
   { status: "offer", name: "Offer", color: "bg-sage", nextStep: "Answer the offer" },
 ] as const satisfies { status: Status; name: string; color: string; nextStep: string }[];
 
+/** The company already answered, so these are the ones that need attention in Today. */
+export function isMoving(status: Status | null | undefined): boolean {
+  return status === "test" || status === "interview" || status === "offer";
+}
+
 export const CLOSED_REASONS = [
   { reason: "rejected_by_company", name: "They said no" },
   { reason: "posting_closed", name: "Job no longer open" },
+  { reason: "no_answer", name: "They never answered" },
   { reason: "withdrawn", name: "I withdrew" },
   { reason: "unknown", name: "Other" },
 ] as const satisfies { reason: ClosedReason; name: string }[];
 
+/** After this many days without news, a company probably will not answer. */
+export const LONG_WAIT_DAYS = 14;
+
 export type Step = {
   id: number;
   title: string;
+  url: string;
   start: string;
   end: string | null;
   hasTime: boolean;
@@ -35,8 +45,11 @@ export type Card = {
   location: string;
   salary: string;
   url: string;
+  source: string;
   note: string;
   status: Status;
   closedReason: ClosedReason | null;
+  /** A day, such as "2026-12-22". Null if they have not applied, or nobody knows. */
+  appliedOn: string | null;
   steps: Step[];
 };

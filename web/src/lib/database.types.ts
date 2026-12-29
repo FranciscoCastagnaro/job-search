@@ -9,42 +9,113 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      agent_log: {
+        Row: {
+          agent: Database["public"]["Enums"]["run_kind"]
+          created_at: string
+          id: number
+          job_id: number | null
+          kind: Database["public"]["Enums"]["log_kind"]
+          run_id: number
+          text: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent: Database["public"]["Enums"]["run_kind"]
+          created_at?: string
+          id?: never
+          job_id?: number | null
+          kind: Database["public"]["Enums"]["log_kind"]
+          run_id: number
+          text: string
+          user_id: string
+        }
+        Update: {
+          agent?: Database["public"]["Enums"]["run_kind"]
+          created_at?: string
+          id?: never
+          job_id?: number | null
+          kind?: Database["public"]["Enums"]["log_kind"]
+          run_id?: number
+          text?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_log_job_id_fkey"
+            columns: ["job_id"]
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_log_job_id_fkey"
+            columns: ["job_id"]
+            referencedRelation: "my_jobs"
+            referencedColumns: ["job_id"]
+          },
+          {
+            foreignKeyName: "agent_log_run_id_fkey"
+            columns: ["run_id"]
+            referencedRelation: "agent_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agent_runs: {
         Row: {
+          activity: string
           error_count: number
           finished_at: string | null
           id: number
+          jobs_evaluated: number
+          jobs_found: number
+          jobs_to_evaluate: number
           kind: Database["public"]["Enums"]["run_kind"]
           log: NonNullable<Json>
           model: string
           spending_limit: number
           spent: number
           started_at: string
+          status: Database["public"]["Enums"]["run_status"]
+          stop_requested: boolean
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          activity?: string
           error_count?: number
           finished_at?: string | null
           id?: never
+          jobs_evaluated?: number
+          jobs_found?: number
+          jobs_to_evaluate?: number
           kind: Database["public"]["Enums"]["run_kind"]
           log?: NonNullable<Json>
           model: string
           spending_limit: number
           spent?: number
           started_at?: string
+          status?: Database["public"]["Enums"]["run_status"]
+          stop_requested?: boolean
           user_id: string
         }
         Update: {
+          activity?: string
           error_count?: number
           finished_at?: string | null
           id?: never
+          jobs_evaluated?: number
+          jobs_found?: number
+          jobs_to_evaluate?: number
           kind?: Database["public"]["Enums"]["run_kind"]
           log?: NonNullable<Json>
           model?: string
           spending_limit?: number
           spent?: number
           started_at?: string
+          status?: Database["public"]["Enums"]["run_status"]
+          stop_requested?: boolean
           user_id?: string
         }
         Relationships: []
@@ -202,6 +273,7 @@ export type Database = {
           id: number
           title: string
           type: Database["public"]["Enums"]["event_type"]
+          url: string
           user_id: string
         }
         ComputedFields: never
@@ -216,6 +288,7 @@ export type Database = {
           id?: never
           title: string
           type: Database["public"]["Enums"]["event_type"]
+          url?: string
           user_id?: string
         }
         Update: {
@@ -229,6 +302,7 @@ export type Database = {
           id?: never
           title?: string
           type?: Database["public"]["Enums"]["event_type"]
+          url?: string
           user_id?: string
         }
         Relationships: [
@@ -449,12 +523,29 @@ export type Database = {
         }
         Relationships: []
       }
+      worker: {
+        Row: {
+          is_the_only_row: boolean
+          seen_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          is_the_only_row?: boolean
+          seen_at?: string
+        }
+        Update: {
+          is_the_only_row?: boolean
+          seen_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       my_jobs: {
         Row: {
           application_id: number | null
           application_updated_at: string | null
+          applied_on: string | null
           closed_reason: Database["public"]["Enums"]["closed_reason"] | null
           company: string | null
           decision: Database["public"]["Enums"]["decision"] | null
@@ -490,6 +581,14 @@ export type Database = {
           job_title: string | null
           step_id: number | null
           title: string | null
+          url: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      worker_status: {
+        Row: {
+          is_on: boolean | null
         }
         ComputedFields: never
         Relationships: []
@@ -503,11 +602,13 @@ export type Database = {
           p_source: string
           p_status?: Database["public"]["Enums"]["application_status"]
           p_title: string
+          p_today?: string
           p_url: string
           p_url_key: string
         }
         Returns: number
       }
+      day_of_person: { Args: { p_today: string }; Returns: string }
       decide_job: {
         Args: {
           p_decision: Database["public"]["Enums"]["decision"]
@@ -533,9 +634,12 @@ export type Database = {
           p_application_id: number
           p_closed_reason?: Database["public"]["Enums"]["closed_reason"]
           p_status: Database["public"]["Enums"]["application_status"]
+          p_today?: string
         }
         Returns: undefined
       }
+      start_search: { Args: { p_limit: number }; Returns: number }
+      stop_search: { Args: never; Returns: undefined }
     }
     Enums: {
       application_status:
@@ -549,6 +653,7 @@ export type Database = {
         | "rejected_by_company"
         | "posting_closed"
         | "withdrawn"
+        | "no_answer"
         | "unknown"
       decision: "pending" | "liked" | "rejected"
       event_type:
@@ -559,7 +664,9 @@ export type Database = {
         | "email"
         | "other"
       fit: "high" | "medium" | "low"
+      log_kind: "stage" | "query" | "note" | "job" | "problem"
       run_kind: "search" | "evaluation"
+      run_status: "waiting" | "running" | "done" | "stopped" | "failed"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -699,6 +806,7 @@ export const Constants = {
         "rejected_by_company",
         "posting_closed",
         "withdrawn",
+        "no_answer",
         "unknown",
       ],
       decision: ["pending", "liked", "rejected"],
@@ -711,7 +819,9 @@ export const Constants = {
         "other",
       ],
       fit: ["high", "medium", "low"],
+      log_kind: ["stage", "query", "note", "job", "problem"],
       run_kind: ["search", "evaluation"],
+      run_status: ["waiting", "running", "done", "stopped", "failed"],
     },
   },
 } as const

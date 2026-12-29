@@ -1,4 +1,6 @@
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace as Block
@@ -180,15 +182,33 @@ def triage_answer(*choices: tuple[int, str]) -> Block:
     return Block(content=[Block(type="text", text=text)], stop_reason="end_turn", usage=usage())
 
 
+class FakeStream:
+    """Gives a complete answer in parts, like the API does."""
+
+    def __init__(self, answer: Block) -> None:
+        self.answer = answer
+
+    def __iter__(self) -> Iterator[Block]:
+        for block in self.answer.content:
+            yield Block(type="content_block_stop", content_block=block)
+
+    def get_final_message(self) -> Block:
+        return self.answer
+
+
 class FakeClient:
     def __init__(self, *answers: object) -> None:
         self.answers = list(answers)
         self.requests: list[dict] = []
-        self.messages = Block(create=self.create)
+        self.messages = Block(create=self.create, stream=self.stream)
 
     def create(self, **request: object) -> object:
         self.requests.append(request)
         return self.answers.pop(0)
+
+    @contextmanager
+    def stream(self, **request: object) -> Iterator[FakeStream]:
+        yield FakeStream(self.create(**request))
 
 
 def test_links_that_were_not_in_the_results_are_rejected() -> None:
@@ -200,6 +220,23 @@ def test_links_that_were_not_in_the_results_are_rejected() -> None:
     assert [link.url for link in result.links] == ["https://x.com/1"]
     assert result.invented == ["https://x.com/made-up"]
     assert budget.spent == pytest.approx(0.012 + 0.01)  # tokens and one search
+
+
+def test_each_search_is_reported_when_claude_writes_it() -> None:
+    queries: list[str] = []
+    client = FakeClient(web_answer([], []))
+    result = search_round(client, MODEL, "CV", TARGET, "Titles", [], Budget(5), queries.append)
+    assert queries == result.queries == ["django remote"]
+
+
+def test_an_interrupted_search_counts_as_the_worst_case() -> None:
+    def stop(query: str) -> None:
+        raise KeyboardInterrupt
+
+    budget = Budget(5)
+    with pytest.raises(KeyboardInterrupt):
+        search_round(FakeClient(web_answer([], [])), MODEL, "CV", TARGET, "", [], budget, stop)
+    assert budget.spent == pytest.approx(0.52)  # 200,000 tokens in, 8,000 out and 4 searches
 
 
 def test_a_paused_search_continues_and_keeps_its_results() -> None:

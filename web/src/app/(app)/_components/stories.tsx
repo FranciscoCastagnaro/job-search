@@ -23,6 +23,8 @@ export type Story = Summary & {
   location: string;
   salary: string;
   url: string;
+  /** Get on Board and Himalayas ask to be named. */
+  source: string;
   fit: string;
   percent: number | null;
   concerns: string[];
@@ -303,7 +305,7 @@ function StoryBody({ story, heading, animation }: StoryBodyProps) {
           </details>
           {/* The database only accepts links that start with https. */}
           <a href={story.url} target="_blank" rel="noreferrer" className={`w-fit py-2 ${link}`}>
-            Read the full posting
+            Read the full posting on {story.source}
           </a>
           <form action={action} className="mt-auto pt-6">
             <input type="hidden" name="jobId" value={story.id} />

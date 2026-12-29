@@ -10,8 +10,8 @@ const SOURCE_NAMES: Record<string, string> = {
 /** Parameters that say where a visitor came from, not which job it is. */
 const TRACKING = ["ref", "source", "src", "gh_src", "lever-source", "trk"];
 
-function hostOf(url: URL): string {
-  return url.hostname.replace(/^www\./, "");
+export function hostOf(link: URL | string): string {
+  return new URL(link).hostname.replace(/^www\./, "");
 }
 
 export function sourceName(url: URL): string {

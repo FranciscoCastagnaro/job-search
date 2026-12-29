@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
+import { hostOf } from "@/lib/job-link";
 import { companyOf, getJobs, getNextSteps } from "@/lib/jobs";
 import { requireProfile } from "@/lib/profile";
 import { blackButton, lineButton, link } from "@/lib/styles";
@@ -11,73 +11,110 @@ import { AddStep } from "./_components/add-step";
 import { Calendar } from "./_components/calendar";
 import { DaysLeft } from "./_components/days-left";
 import { EventTime } from "./_components/event-time";
+import { isMoving } from "./_components/stages";
+import { Task } from "./_components/task";
+import { WaitingTasks } from "./_components/waiting-tasks";
 
 export const metadata: Metadata = { title: "Today · Job search" };
 
 export default async function TodayPage() {
   await requireProfile();
-  const [steps, { toReview, applications }] = await Promise.all([getNextSteps(), getJobs()]);
+  const [allSteps, { toReview, applications }] = await Promise.all([getNextSteps(), getJobs()]);
+  const moving = applications.filter((job) => isMoving(job.status));
+  const steps = allSteps.filter((step) =>
+    moving.some((job) => job.application_id === step.application_id),
+  );
   const toApply = applications.filter((job) => job.status === "to_send").length;
-  const waiting = applications.filter(
-    (job) =>
-      (job.status === "sent" || job.status === "test") &&
-      !steps.some((step) => step.application_id === job.application_id),
-  ).length;
+  const waiting = applications
+    .filter(
+      (job) =>
+        (job.status === "sent" || job.status === "test") &&
+        !steps.some((step) => step.application_id === job.application_id),
+    )
+    .map((job) => ({ status: job.status!, appliedOn: job.applied_on }));
   const next = steps.find((step) => !step.is_past);
-  const open = applications
-    .filter((job) => job.status !== "closed")
-    .map((job) => ({
-      id: job.application_id!,
-      name: `${job.title}, ${companyOf(job)}`,
-      status: job.status!,
-    }));
+  const companies = new Map(applications.map((job) => [job.application_id, companyOf(job)]));
+  const nextCompany = next && companies.get(next.application_id);
+  const open = moving.map((job) => ({
+    id: job.application_id!,
+    name: `${job.title}, ${companyOf(job)}`,
+    status: job.status!,
+  }));
   const isEmpty = applications.length === 0 && toReview.length === 0;
   const isDone = steps.length === 0 && toReview.length === 0 && toApply === 0;
 
   return (
-    <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[1fr_21rem]">
-      <div>
-        <h1 className="max-w-[18ch] text-5xl leading-none sm:text-7xl">
-          {next ? (
-            <DaysLeft start={next.happens_at!} />
-          ) : isEmpty ? (
-            "Start with your first job."
-          ) : isDone ? (
-            "You are up to date."
-          ) : (
-            "Nothing scheduled. Time to look for work."
-          )}
-        </h1>
-        <p className="mt-4 text-lg">
+    <>
+      <section className="grid items-start gap-10 bg-lime p-5 sm:p-8 xl:grid-cols-[1fr_38rem]">
+        <div>
+          <h1 className="max-w-[14ch] text-5xl leading-none sm:text-7xl">
+            {next ? (
+              <DaysLeft start={next.happens_at!} />
+            ) : isEmpty ? (
+              "Start with your first job."
+            ) : isDone ? (
+              "You are up to date."
+            ) : (
+              "Nothing scheduled. Time to look for work."
+            )}
+          </h1>
           {next ? (
             <>
-              {next.title}, <EventTime start={next.happens_at!} part="day" />
+              <p className="mt-5 text-2xl leading-tight">
+                <Link href={`/applications?card=${next.application_id}`} className={link}>
+                  {next.title}
+                </Link>
+              </p>
+              <p className="mt-2 text-lg">
+                {nextCompany && (
+                  <>
+                    <span className="font-medium inline-block first-letter:uppercase">
+                      {nextCompany}
+                    </span>
+                    <br />
+                  </>
+                )}
+                <EventTime start={next.happens_at!} part="day" />
+                <br />
+                <EventTime
+                  start={next.happens_at!}
+                  end={next.ends_at}
+                  hasTime={next.has_time!}
+                  part="hours"
+                />
+              </p>
             </>
-          ) : isEmpty ? (
-            "Add a job you found or already applied to. The jobs of the search will appear here too."
           ) : (
-            "Add a step to an application to see it here."
+            <p className="mt-5 text-lg">
+              {isEmpty
+                ? "Add a job you found or already applied to. The jobs of the search will appear here too."
+                : "The next steps of your tests, interviews and offers will appear here."}
+            </p>
           )}
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          {open.length > 0 && <AddStep applications={open} className={blackButton} />}
-          <AddJob className={open.length > 0 ? lineButton : blackButton} />
+          <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
+            {next?.url && (
+              <a href={next.url} target="_blank" rel="noreferrer" className={blackButton}>
+                Open {hostOf(next.url)}
+              </a>
+            )}
+            <AddJob className={next?.url ? lineButton : blackButton} />
+            {open.length > 0 && <AddStep applications={open} className={`min-h-11 ${link}`} />}
+          </div>
         </div>
-      </div>
-
-      <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <Calendar
           steps={steps.map((step) => ({
             id: step.step_id!,
             applicationId: step.application_id!,
             title: step.title!,
+            company: companies.get(step.application_id) ?? "",
+            url: step.url!,
             start: step.happens_at!,
             hasTime: step.has_time!,
           }))}
         />
-      </div>
+      </section>
 
-      <ul className="self-start border-t border-black empty:hidden">
+      <ul className="mt-6">
         {steps.map((step) => (
           <Task
             key={step.step_id}
@@ -87,6 +124,7 @@ export default async function TodayPage() {
               </Link>
             }
             text={[step.job_title, step.company].filter(Boolean).join(" at ")}
+            url={step.url!}
           >
             {step.is_past ? (
               <Link href={`/applications?card=${step.application_id}`} className={blackButton}>
@@ -130,31 +168,8 @@ export default async function TodayPage() {
             </Link>
           </Task>
         )}
-        {waiting > 0 && (
-          <Task
-            title={`Waiting for ${waiting} ${waiting === 1 ? "answer" : "answers"}`}
-            text="Nothing to do. If one of them replies, open its card and add the next step."
-          >
-            <Link href="/applications" className={lineButton}>
-              See them
-            </Link>
-          </Task>
-        )}
+        <WaitingTasks applications={waiting} />
       </ul>
-    </div>
-  );
-}
-
-type TaskProps = { title: ReactNode; text: string; children: ReactNode };
-
-function Task({ title, text, children }: TaskProps) {
-  return (
-    <li className="flex flex-col items-start justify-between gap-4 border-b border-black py-6 sm:flex-row sm:items-center sm:gap-10">
-      <div>
-        <h2 className="text-3xl leading-tight">{title}</h2>
-        <p className="mt-1 text-quiet">{text}</p>
-      </div>
-      <div className="shrink-0">{children}</div>
-    </li>
+    </>
   );
 }

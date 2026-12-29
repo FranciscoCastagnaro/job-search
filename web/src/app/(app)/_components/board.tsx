@@ -11,7 +11,10 @@ import {
   type MouseEvent,
 } from "react";
 
+import { dayOf } from "@/lib/days";
+
 import { moveApplication } from "../actions";
+import { AppliedWait } from "./applied-wait";
 import { CardPanel } from "./card-panel";
 import { EventTime } from "./event-time";
 import { NO_CONNECTION, Problem } from "./problem";
@@ -62,7 +65,7 @@ export function Board({ cards }: { cards: Card[] }) {
     const stage = STAGES.find((option) => option.status === status);
     startTransition(async () => {
       showMove({ id: card.id, status, closedReason });
-      const result = await moveApplication(card.id, status, closedReason ?? undefined).catch(
+      const result = await moveApplication(card.id, status, closedReason, dayOf(new Date())).catch(
         () => NO_CONNECTION,
       );
       setError(result?.error);
@@ -95,7 +98,7 @@ export function Board({ cards }: { cards: Card[] }) {
           <Column
             key={stage.status}
             stage={stage}
-            cards={shown.filter((card) => card.status === stage.status)}
+            cards={inOrder(shown.filter((card) => card.status === stage.status))}
             isDragging={dragged !== null}
             onDrop={() => drop(stage.status)}
             onDragStart={setDragged}
@@ -142,6 +145,13 @@ export function Board({ cards }: { cards: Card[] }) {
   );
 }
 
+/** The longest wait goes first. Before applying there is no wait, so nothing changes. */
+function inOrder(cards: Card[]): Card[] {
+  return cards.toSorted((one, other) =>
+    (one.appliedOn ?? "9999").localeCompare(other.appliedOn ?? "9999"),
+  );
+}
+
 type ColumnProps = {
   stage: (typeof STAGES)[number];
   cards: Card[];
@@ -182,7 +192,7 @@ function Column({ stage, cards, isDragging, onDrop, onDragStart, onOpen }: Colum
         {cards.map((card) => (
           <li key={card.id} className="flex">
             <CardLink card={card} color={stage.color} onOpen={onOpen} onDragStart={onDragStart}>
-              {card.steps[0] && (
+              {card.steps[0] ? (
                 <>
                   <span className="line-clamp-2">{card.steps[0].title}</span>
                   <span className="font-medium">
@@ -193,6 +203,8 @@ function Column({ stage, cards, isDragging, onDrop, onDragStart, onOpen }: Colum
                     )}
                   </span>
                 </>
+              ) : (
+                card.status !== "to_send" && <AppliedWait card={card} />
               )}
             </CardLink>
           </li>

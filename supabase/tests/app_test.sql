@@ -2,7 +2,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(78);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -65,6 +65,23 @@ select is((select applied_on from public.applications), current_date, 'the date 
 select public.decide_job((select ana_1 from ids), 'rejected', 'No');
 select is((select count(*) from public.applications), 1::bigint,
   'an application already sent is not deleted');
+update public.applications set applied_on = null;
+select public.set_application_status(
+  (select application_id from public.my_jobs where title = 'Ana 1'), 'sent', null,
+  current_date - 1);
+select is((select applied_on from public.my_jobs where title = 'Ana 1'), current_date - 1,
+  'the day is the one of the person, not the one of the server');
+select public.set_application_status(
+  (select application_id from public.my_jobs where title = 'Ana 1'), 'test', null, current_date);
+select is((select applied_on from public.applications), current_date - 1,
+  'moving it later does not change the day');
+update public.applications set applied_on = null;
+select public.set_application_status(
+  (select application_id from public.my_jobs where title = 'Ana 1'), 'sent', null, '1999-01-01');
+select is((select applied_on from public.applications), current_date, 'an impossible day is ignored');
+select lives_ok($$select public.set_application_status(
+  (select application_id from public.my_jobs where title = 'Ana 1'), 'closed', 'no_answer')$$,
+  'she closes it because they never answered');
 select lives_ok($$select public.set_application_status(
   (select application_id from public.my_jobs where title = 'Ana 1'),
   'closed', 'rejected_by_company')$$, 'she closes it with a reason');
@@ -147,6 +164,12 @@ set local role anon;
 select throws_ok($$select public.add_own_job('https://x.com', 'k', 'x', 'f', 'T', 'C')$$, '42501',
   null, 'a visitor cannot add jobs');
 
+-- The day of an application
+select throws_ok($$select public.set_application_status(1, 'sent', null, current_date)$$, '42501',
+  null, 'a visitor cannot change a status with a date');
+select throws_ok($$select public.day_of_person(current_date)$$, '42501', null,
+  'a visitor has no functions');
+
 -- My profile
 select throws_ok($$select public.save_profile('cv.pdf', 'Django', 'Backend', 'AR')$$, '42501',
   null, 'a visitor cannot save a profile');
@@ -179,6 +202,82 @@ select set_config('request.jwt.claims',
 select results_eq(
   'select cvs.content, goal from public.cvs join public.search_targets using (user_id)',
   $$values ('React', 'Frontend')$$, 'the profile of Beto did not change');
+
+-- The link of a step
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-0000-0000-00000000000a"}', true);
+insert into public.events (application_id, type, title, happens_at, url)
+select application_id, 'interview', 'Call', now() + interval '1 day', 'https://meet.example.com/1'
+from public.my_jobs where title = 'Backend';
+select results_eq($$select url from public.next_steps where title = 'Call'$$,
+  array['https://meet.example.com/1'], 'a step shows its link');
+select throws_ok($$update public.events set url = 'javascript:alert(1)' where title = 'Call'$$,
+  '23514', null, 'the link must be https');
+
+-- Running the agents
+select lives_ok('select public.start_search(3)', 'she starts a search');
+select results_eq('select status::text, spending_limit from public.agent_runs',
+  $$values ('waiting', 3::numeric)$$, 'it waits for the worker');
+select throws_ok('select public.start_search(3)', '23505', null, 'only one at a time');
+select throws_ok('select public.start_search(100)', '22023', null, 'the spending has a maximum');
+select throws_ok('select public.start_search(null)', '22023', null, 'and it is required');
+select throws_ok($$update public.agent_runs set spending_limit = 100$$, '42501', null,
+  'she cannot raise the limit by herself');
+select throws_ok($$insert into public.agent_runs (user_id, kind, model, spending_limit)
+  values ('00000000-0000-0000-0000-00000000000a', 'search', '', 100)$$, '42501', null,
+  'she cannot create a run without the function');
+select throws_ok($$insert into public.worker default values$$, '42501', null,
+  'she cannot pretend to be the worker');
+select is((select is_on from public.worker_status), false, 'the worker is off')
+where not exists (select from public.worker)
+union all
+select pass('the worker of this computer has been on')
+where exists (select from public.worker);
+
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-0000-0000-00000000000b"}', true);
+select is_empty('select * from public.agent_runs', 'Beto does not see her search');
+select public.stop_search();
+reset role;
+select is((select status::text from public.agent_runs
+  where user_id = '00000000-0000-0000-0000-00000000000a'), 'waiting', 'Beto cannot stop it');
+
+insert into public.agent_log (run_id, user_id, agent, kind, text)
+select id, user_id, 'search', 'query', 'django remote' from public.agent_runs
+where user_id = '00000000-0000-0000-0000-00000000000a';
+update public.agent_runs set status = 'running', spent = 0.5
+where user_id = '00000000-0000-0000-0000-00000000000a';
+set local role authenticated;
+select is_empty('select * from public.agent_log', 'Beto does not see what her agents do');
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-0000-0000-00000000000a"}', true);
+select results_eq('select text from public.agent_log', array['django remote'], 'she sees it');
+select throws_ok('delete from public.agent_log', '42501', null, 'she cannot change the log');
+select public.stop_search();
+select results_eq('select status::text, stop_requested from public.agent_runs',
+  $$values ('running', true)$$, 'stopping a running search asks the worker');
+
+reset role;
+update public.agent_runs set status = 'done'
+where user_id = '00000000-0000-0000-0000-00000000000a';
+insert into public.agent_runs (user_id, kind, model, spending_limit, spent, status)
+select '00000000-0000-0000-0000-00000000000a', 'search', '', 1, 0.5, 'done'
+from generate_series(1, 3);
+insert into public.agent_runs (user_id, kind, model, spending_limit, spent, status)
+values ('00000000-0000-0000-0000-00000000000a', 'evaluation', '', 1, 0.5, 'done');
+set local role authenticated;
+select lives_ok('select public.start_search(1)', 'only searches count for the daily limit');
+select public.stop_search();
+reset role;
+insert into public.agent_runs (user_id, kind, model, spending_limit, spent, status)
+values ('00000000-0000-0000-0000-00000000000a', 'search', '', 1, 0.5, 'done');
+set local role authenticated;
+select throws_ok('select public.start_search(1)', '54000', null, 'five searches in one day');
+select set_config('request.jwt.claims', '{}', true);
+select throws_ok('select public.start_search(1)', '42501', null, 'nobody without a user starts');
+set local role anon;
+select throws_ok('select public.start_search(1)', '42501', null, 'a visitor cannot start');
+select throws_ok('select public.stop_search()', '42501', null, 'a visitor cannot stop');
 
 reset role;
 select * from finish();
