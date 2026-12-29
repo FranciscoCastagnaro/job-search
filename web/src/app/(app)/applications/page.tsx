@@ -34,7 +34,7 @@ export default async function ApplicationsPage() {
           <h2 className="text-4xl">No applications yet.</h2>
           <p className="mt-2 mb-8">Add one you found, or like a new job.</p>
           <Link href="/jobs" className={lineButton}>
-            Review new jobs
+            Review jobs
           </Link>
         </div>
       )}

@@ -82,7 +82,7 @@ export default async function TodayPage() {
           ) : (
             <p className="mt-5 text-lg">
               {isEmpty
-                ? "Search for new jobs, or add one you already applied to in Applications."
+                ? "Find jobs that fit your CV, or add one you already applied to in Applications."
                 : "The next steps of your tests, interviews and offers will appear here."}
             </p>
           )}
@@ -93,7 +93,7 @@ export default async function TodayPage() {
           )}
           {isEmpty && (
             <Link href="/search" className={`mt-7 ${blackButton}`}>
-              Find new jobs
+              Find jobs
             </Link>
           )}
         </div>

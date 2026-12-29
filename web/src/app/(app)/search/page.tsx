@@ -12,7 +12,7 @@ import { AutoRefresh } from "./auto-refresh";
 import { Elapsed } from "./elapsed";
 import { StartSearch, StopSearch } from "./search-controls";
 
-export const metadata: Metadata = { title: "Search" };
+export const metadata: Metadata = { title: "Find jobs" };
 
 /** The parts of a search, with the names that the worker uses. */
 const STAGES = [
@@ -47,7 +47,7 @@ export default async function SearchPage() {
         <div>
           <h1 className="text-5xl leading-none sm:text-6xl">
             {!isWorking
-              ? "Find new jobs"
+              ? "Find jobs"
               : latest.status === "waiting"
                 ? "Waiting to start"
                 : "Looking for jobs"}

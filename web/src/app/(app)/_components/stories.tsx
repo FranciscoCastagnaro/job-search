@@ -77,7 +77,7 @@ export function Stories({ stories }: { stories: Story[] }) {
 
   return (
     <section
-      aria-label="New jobs"
+      aria-label="Jobs to review"
       className="-mx-5 mt-6 grid grid-cols-[minmax(0,30rem)] items-center justify-center gap-6 overflow-x-clip px-5 sm:mt-8 lg:mx-auto lg:max-w-5xl lg:px-0 lg:grid-cols-[1fr_30rem_1fr]"
     >
       <Neighbour story={stories[index - 1]} label="Previous" onClick={() => goTo(index - 1)} />

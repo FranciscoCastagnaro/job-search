@@ -11,7 +11,7 @@ import { JobRow } from "../_components/job-row";
 import { RestoreForm } from "../_components/restore-form";
 import { Stories, type Story } from "../_components/stories";
 
-export const metadata: Metadata = { title: "New jobs" };
+export const metadata: Metadata = { title: "Review jobs" };
 
 const FIT = { high: "High fit", medium: "Medium fit", low: "Low fit" };
 
@@ -22,7 +22,7 @@ export default async function NewJobsPage() {
   return (
     <>
       <div className="mx-auto max-w-xl text-center">
-        <h1 className="text-4xl leading-none sm:text-5xl">New jobs</h1>
+        <h1 className="text-4xl leading-none sm:text-5xl">Review jobs</h1>
         <p className="mt-2 hidden sm:block">
           Found for you, best fit first. Say which ones you like.
         </p>

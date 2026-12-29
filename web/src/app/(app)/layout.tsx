@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { logout } from "@/app/login/actions";
 import { Logo } from "@/app/logo";
 import { requireUser } from "@/lib/auth";
 import { getJobs } from "@/lib/jobs";
@@ -17,35 +16,35 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <header className="sticky top-0 z-10 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 px-5 sm:gap-x-8 pt-2 sm:py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 px-5 sm:gap-x-8 pt-2 lg:py-3">
           <Link
             href="/"
             className="flex items-center gap-2.5 font-serif text-xl whitespace-nowrap sm:text-2xl"
           >
-            {/* On a phone there is no space for it next to My profile and Log out. */}
-            <LookingIcon className="hidden size-7 sm:block" />
+            <LookingIcon className="size-7 shrink-0" />
             <span>
               <Logo />
             </span>
           </Link>
-          <div className="flex items-center gap-3 sm:order-3 sm:-ml-3 sm:gap-5">
-            {profile && <NavLink href="/profile" label="My profile" />}
-            <form action={logout}>
-              <button title={user.email} className="min-h-11 text-quiet hover:text-black">
-                Log out
-              </button>
-            </form>
-          </div>
+          {profile && (
+            <div className="lg:order-3 lg:-ml-3">
+              <NavLink
+                href="/profile"
+                label={user.name || "My profile"}
+                spokenLabel={user.name && `${user.name}, my profile`}
+              />
+            </div>
+          )}
           {/* Without a profile the other pages are closed, so there is no menu. */}
           {profile && (
             <nav
               aria-label="Main"
-              className="-mx-5 flex w-screen border-b border-line px-3 sm:mx-0 sm:ml-auto sm:w-auto sm:gap-5 sm:border-0 sm:px-0"
+              className="-mx-5 flex w-[calc(100%+2.5rem)] border-b border-line px-1 min-[375px]:px-3 lg:mx-0 lg:ml-auto lg:w-auto lg:gap-5 lg:border-0 lg:px-0"
             >
               <NavLink href="/" label="Today" />
               <NavLink href="/applications" label="Applications" />
-              <NavLink href="/jobs" label="New jobs" count={toReview.length} />
-              <NavLink href="/search" label="Search" isWorking={isActive(runs[0])} />
+              <NavLink href="/jobs" label="Review jobs" count={toReview.length} />
+              <NavLink href="/search" label="Find jobs" isWorking={isActive(runs[0])} />
             </nav>
           )}
         </div>

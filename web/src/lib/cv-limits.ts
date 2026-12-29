@@ -7,3 +7,4 @@ export const MAX_SHORT = 200;
 export const MAX_SALARY = 100;
 export const MAX_EXCLUDE = 30;
 export const MAX_EXCLUDE_TEXT = 3000;
+export const MAX_NAME = 40;

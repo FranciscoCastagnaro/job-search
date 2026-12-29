@@ -20,7 +20,7 @@ export function LookingIcon({ className }: { className: string }) {
     // It changes the drawing directly: the mouse moves too often to render the page each time.
     function look(event: PointerEvent) {
       const box = icon.current?.getBoundingClientRect();
-      if (!box?.width) return; // Hidden on a phone.
+      if (!box) return;
       const scale = box.width / 64;
       EYES.forEach((eyeX, index) => {
         const x = event.clientX - (box.left + eyeX * scale);

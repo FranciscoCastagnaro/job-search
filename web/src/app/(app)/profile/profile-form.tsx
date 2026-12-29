@@ -8,6 +8,7 @@ import {
   MAX_EXCLUDE_TEXT,
   MAX_FILE_MB,
   MAX_GOAL,
+  MAX_NAME,
   MAX_SALARY,
   MAX_SHORT,
   MIN_CV,
@@ -18,9 +19,13 @@ import { blackButton, input, select, textarea } from "@/lib/styles";
 import { NO_CONNECTION, Problem } from "../_components/problem";
 import { readCv, saveProfile } from "./actions";
 
-type Props = { profile: Profile | null; countries: { code: string; name: string }[] };
+type Props = {
+  name: string;
+  profile: Profile | null;
+  countries: { code: string; name: string }[];
+};
 
-export function ProfileForm({ profile, countries }: Props) {
+export function ProfileForm({ name, profile, countries }: Props) {
   const router = useRouter();
   const [cv, setCv] = useState(profile?.cv ?? "");
   const [cvName, setCvName] = useState(profile?.cvName ?? "");
@@ -68,6 +73,19 @@ export function ProfileForm({ profile, countries }: Props) {
   return (
     <form onSubmit={onSubmit} onChange={() => setIsSaved(false)} className="mt-10">
       <input type="hidden" name="cvName" value={cvName} />
+      <section className="mb-10 border-t border-black pt-5">
+        <h2 className="text-3xl">You</h2>
+        <Field label="Your first name">
+          <input
+            name="firstName"
+            required
+            maxLength={MAX_NAME}
+            autoComplete="given-name"
+            defaultValue={name}
+            className={input}
+          />
+        </Field>
+      </section>
       <section className="border-t border-black pt-5">
         <h2 className="text-3xl">Your CV</h2>
         <label className="mt-4 flex cursor-pointer flex-col items-center gap-1 border border-dashed border-black bg-lime px-5 py-8 text-center outline-offset-3 hover:border-solid has-focus-visible:outline-2">
@@ -171,7 +189,7 @@ export function ProfileForm({ profile, countries }: Props) {
       </button>
       <Problem text={error} />
       <p role="status" className="mt-3 min-h-6">
-        {isSaved && "Saved. The next search will use it."}
+        {isSaved && "Saved. The next search will use your CV and the work you want."}
       </p>
     </form>
   );

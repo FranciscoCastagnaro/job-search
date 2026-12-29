@@ -11,6 +11,7 @@ import {
   MAX_EXCLUDE_TEXT,
   MAX_FILE_MB,
   MAX_GOAL,
+  MAX_NAME,
   MAX_SALARY,
   MAX_SHORT,
   MIN_CV,
@@ -61,9 +62,10 @@ export async function readCv(form: FormData): Promise<{ text: string } | { error
 }
 
 export async function saveProfile(form: FormData): Promise<{ error: string } | null> {
-  await requireUser();
+  const user = await requireUser();
   const read = (name: string, max: number) => clean(String(form.get(name) ?? "")).slice(0, max);
 
+  const firstName = read("firstName", MAX_NAME);
   const cv = read("cv", MAX_CV);
   const goal = read("goal", MAX_GOAL);
   const country = COUNTRIES.find((option) => option.code === form.get("country"))?.code;
@@ -72,6 +74,9 @@ export async function saveProfile(form: FormData): Promise<{ error: string } | n
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(0, MAX_EXCLUDE);
+  if (!firstName) {
+    return { error: "Write your first name." };
+  }
   if (cv.length < MIN_CV) {
     return { error: "Your CV is missing, or it is too short to compare it with a job." };
   }
@@ -91,6 +96,14 @@ export async function saveProfile(form: FormData): Promise<{ error: string } | n
   });
   if (error) {
     return { error: "It was not saved. Try again." };
+  }
+  if (firstName !== user.name) {
+    // The name is part of the account. The session has a copy of it, so it needs a new one.
+    const saved = await supabase.auth.updateUser({ data: { first_name: firstName } });
+    const renewed = saved.error ? saved : await supabase.auth.refreshSession();
+    if (renewed.error) {
+      return { error: "Your CV was saved, but your name was not. Try again." };
+    }
   }
   revalidatePath("/", "layout");
   return null;

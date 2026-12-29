@@ -5,7 +5,12 @@ import { cache } from "react";
 
 import { createClient } from "@/lib/supabase/server";
 
-export type User = { id: string; email: string };
+export type User = {
+  id: string;
+  email: string;
+  /** Empty until they write it in their profile. Only to show it: anyone can change their own. */
+  name: string;
+};
 
 /**
  * Return the logged-in person, or send the visitor to the login page.
@@ -23,5 +28,10 @@ export const requireUser = cache(async (): Promise<User> => {
   if (!data) {
     redirect("/login");
   }
-  return { id: data.claims.sub, email: data.claims.email ?? "" };
+  const name: unknown = data.claims.user_metadata?.first_name;
+  return {
+    id: data.claims.sub,
+    email: data.claims.email ?? "",
+    name: typeof name === "string" ? name : "",
+  };
 });
