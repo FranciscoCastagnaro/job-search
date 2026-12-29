@@ -150,7 +150,7 @@ class Importer(JobStore):
 
     def save_tracker_job(self, row: dict, saved: dict[str, tuple[str, dict | None]]) -> int:
         key = url_key(row["url"])
-        # A recruiter's board writes the company in the title: "Feltsense - AI Engineer".
+        # A recruiter's board writes the company in the title: "Acme - AI Engineer".
         full_title = words(f"{row['company']} {row['title']}")
         existing = [
             job
