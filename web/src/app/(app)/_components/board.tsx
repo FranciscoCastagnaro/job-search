@@ -16,6 +16,7 @@ import { dayOf } from "@/lib/days";
 import { moveApplication } from "../actions";
 import { AppliedWait } from "./applied-wait";
 import { CardPanel } from "./card-panel";
+import { throwConfetti } from "./confetti";
 import { EventTime } from "./event-time";
 import { NO_CONNECTION, Problem } from "./problem";
 import { CLOSED_REASONS, STAGES, type Card, type ClosedReason, type Status } from "./stages";
@@ -70,6 +71,8 @@ export function Board({ cards }: { cards: Card[] }) {
       );
       setError(result?.error);
       setNews(result ? "" : `${card.title} moved to ${stage?.name ?? "Closed"}`);
+      // Only when it is saved: nobody wants a party that is taken back.
+      if (!result && status === "offer" && card.status !== "offer") throwConfetti();
     });
   }
 
