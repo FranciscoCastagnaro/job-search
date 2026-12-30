@@ -10,7 +10,6 @@ import { Calendar } from "./_components/calendar";
 import { DaysLeft } from "./_components/days-left";
 import { EventTime } from "./_components/event-time";
 import { PhraseOfTheDay } from "./_components/phrase-of-the-day";
-import { isMoving } from "./_components/stages";
 import { Task } from "./_components/task";
 import { WaitingTasks } from "./_components/waiting-tasks";
 
@@ -18,11 +17,7 @@ export const metadata: Metadata = { title: "Today" };
 
 export default async function TodayPage() {
   await requireProfile();
-  const [allSteps, { toReview, applications }] = await Promise.all([getNextSteps(), getJobs()]);
-  const moving = applications.filter((job) => isMoving(job.status));
-  const steps = allSteps.filter((step) =>
-    moving.some((job) => job.application_id === step.application_id),
-  );
+  const [steps, { toReview, applications }] = await Promise.all([getNextSteps(), getJobs()]);
   const toApply = applications.filter((job) => job.status === "to_send").length;
   const waiting = applications
     .filter(
@@ -83,7 +78,7 @@ export default async function TodayPage() {
             <p className="mt-5 text-lg">
               {isEmpty
                 ? "Find jobs that fit your CV, or add one you already applied to in Applications."
-                : "The next steps of your tests, interviews and offers will appear here."}
+                : "The next steps of your applications will appear here."}
             </p>
           )}
           {next?.url && (

@@ -13,7 +13,6 @@ import { EventTime } from "./event-time";
 import { NO_CONNECTION, Problem } from "./problem";
 import {
   CLOSED_REASONS,
-  isMoving,
   STAGES,
   type Card,
   type ClosedReason,
@@ -80,11 +79,6 @@ export function CardPanel({ card, error, onMove, onClose }: Props) {
       {stage && (
         <>
           <h3 className="mt-7 mb-3 text-2xl">Next step</h3>
-          {!isMoving(card.status) && (
-            <p className="-mt-2 mb-3 text-quiet">
-              You will see it on the board. Today shows steps from Technical test on.
-            </p>
-          )}
           {/* The key gives the form the usual step of the new stage. */}
           {card.steps.length === 0 ? (
             <StepForm key={stage.status} applicationId={card.id} stage={stage} />

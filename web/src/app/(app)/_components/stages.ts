@@ -12,11 +12,6 @@ export const STAGES = [
   { status: "offer", name: "Offer", color: "bg-sage", nextStep: "Answer the offer" },
 ] as const satisfies { status: Status; name: string; color: string; nextStep: string }[];
 
-/** The company already answered, so these are the ones that need attention in Today. */
-export function isMoving(status: Status | null | undefined): boolean {
-  return status === "test" || status === "interview" || status === "offer";
-}
-
 export const CLOSED_REASONS = [
   { reason: "rejected_by_company", name: "They said no" },
   { reason: "posting_closed", name: "Job no longer open" },
